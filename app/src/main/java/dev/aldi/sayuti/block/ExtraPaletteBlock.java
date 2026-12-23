@@ -1005,7 +1005,14 @@ public class ExtraPaletteBlock {
                 logicEditor.a("s", "intentGetString");
                 logicEditor.a("f", "finishActivity");
                 logicEditor.a("f", "finishAffinity");
-                if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_INTENT)
+                logicEditor.a("Traffic Rider Mod", getTitleBgColor());
+            logicEditor.a(" ", "trGodMode");
+            logicEditor.a(" ", "trNoclip");
+            logicEditor.a(" ", "trSpeedMult");
+            logicEditor.a(" ", "trNearMissFar");
+            logicEditor.a(" ", "trApplyAll");
+            logicEditor.a(" ", "trLaunchInjector");
+            if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_INTENT)
                         || extraBlocks.isCustomVarUsed("Intent")) {
                     logicEditor.a("Intent", getTitleBgColor());
                     logicEditor.a(" ", "intentSetAction");
