@@ -12,6 +12,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 
 import com.besome.sketch.beans.HistoryViewBean;
@@ -26,6 +28,7 @@ import com.besome.sketch.editor.view.ViewProperty;
 import com.besome.sketch.editor.view.palette.PaletteWidget;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
@@ -45,6 +48,24 @@ public class ViewEditorFragment extends qA {
     private String sc_id;
 
     private WidgetsCreatorManager widgetsCreatorManager;
+
+    private final ActivityResultLauncher<Intent> propertyActivityLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (result.getResultCode() == -1 && data != null) {
+                    c(data.getParcelableExtra("bean"));
+                }
+
+                if (data != null && data.getBooleanExtra("is_edit_image", false)) {
+                    for (ViewBean viewBean : jC.a(sc_id).d(projectFileBean.getXmlName())) {
+                        c(viewBean);
+                    }
+                    if (isFabEnabled) {
+                        c(jC.a(sc_id).h(projectFileBean.getXmlName()));
+                    }
+                }
+                invalidateOptionsMenu();
+            });
 
     public ViewEditorFragment() {
     }
@@ -78,6 +99,51 @@ public class ViewEditorFragment extends qA {
                 designActivity.hideViewPropertyView();
             }
             SketchwareUtil.toast(Helper.getResString(R.string.common_word_deleted));
+        });
+        viewProperty.setOnPropertyMoved((viewBean, up) -> {
+            ArrayList<ViewBean> allViews = jC.a(sc_id).d(projectFileBean.getXmlName());
+            ArrayList<ViewBean> siblings = new ArrayList<>();
+            for(ViewBean child : allViews) {
+                if(child.parent != null && child.parent.equals(viewBean.parent)) {
+                    siblings.add(child);
+                }
+            }
+            siblings.sort(Comparator.comparingInt(a -> a.index));
+
+            int myPos = siblings.indexOf(viewBean);
+            ViewBean target = null;
+            if (up && myPos > 0) {
+                target = siblings.get(myPos - 1);
+            } else if (!up && myPos >= 0 && myPos < siblings.size() - 1) {
+                target = siblings.get(myPos + 1);
+            }
+
+            if (target != null) {
+                int temp = viewBean.index;
+                viewBean.index = target.index;
+                target.index = temp;
+
+                viewBean.preIndex = target.index;
+                viewBean.preParent = viewBean.parent;
+                viewBean.preParentType = viewBean.parentType;
+                
+                target.preIndex = viewBean.index;
+                target.preParent = target.parent;
+                target.preParentType = target.parentType;
+
+                cC.c(sc_id).b(projectFileBean.getXmlName(), viewBean);
+                cC.c(sc_id).b(projectFileBean.getXmlName(), target);
+
+                viewEditor.b(target, false);
+                viewEditor.a(viewEditor.b(viewBean, false), true);
+                
+                invalidateOptionsMenu();
+                
+                n();
+                viewProperty.a(viewBean.id);
+                viewEditor.updateSelection(viewBean.id);
+                viewProperty.e();
+            }
         });
         viewProperty.setOnEventClickListener(eventBean -> toLogicEditorActivity(eventBean.targetId, eventBean.eventName, eventBean.eventName));
         viewProperty.setOnPropertyTargetChangeListener(viewEditor::updateSelection);
@@ -195,7 +261,7 @@ public class ViewEditorFragment extends qA {
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("bean", viewBean);
         intent.putExtra("project_file", projectFileBean);
-        startActivityForResult(intent, 213);
+        propertyActivityLauncher.launch(intent);
     }
 
     private void b(ArrayList<ViewBean> viewBeans) {
@@ -442,25 +508,7 @@ public class ViewEditorFragment extends qA {
         invalidateOptionsMenu();
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 213) {
-            if (resultCode == -1) {
-                c(data.getParcelableExtra("bean"));
-            }
 
-            if (data != null && data.getBooleanExtra("is_edit_image", false)) {
-                for (ViewBean viewBean : jC.a(sc_id).d(projectFileBean.getXmlName())) {
-                    c(viewBean);
-                }
-                if (isFabEnabled) {
-                    c(jC.a(sc_id).h(projectFileBean.getXmlName()));
-                }
-            }
-            invalidateOptionsMenu();
-        }
-    }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfiguration) {

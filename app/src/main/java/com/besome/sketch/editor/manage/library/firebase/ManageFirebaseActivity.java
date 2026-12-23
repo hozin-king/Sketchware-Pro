@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -28,7 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import a.a.a.DB;
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.bB;
 import dev.pranav.filepicker.FilePickerCallback;
 import dev.pranav.filepicker.FilePickerDialogFragment;
@@ -66,7 +67,7 @@ public class ManageFirebaseActivity extends BaseAppCompatActivity implements Vie
     }
 
     private void goToConsole() {
-        if (GB.h(getApplicationContext())) {
+        if (DeviceUtils.h(getApplicationContext())) {
             try {
                 Uri consoleUrl = Uri.parse("https://console.firebase.google.com");
                 Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -100,41 +101,34 @@ public class ManageFirebaseActivity extends BaseAppCompatActivity implements Vie
     private void downloadChromeDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.chrome_96);
-        dialog.setTitle(Helper.getResString(R.string.title_compatible_chrome_browser));
-        dialog.setMessage(Helper.getResString(R.string.message_compatible_chrome_brower));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
+        dialog.setTitle(R.string.title_compatible_chrome_browser);
+        dialog.setMessage(R.string.message_compatible_chrome_brower);
+        dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setData(Uri.parse("market://details?id=com.android.chrome"));
             startActivity(intent);
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
     private void configureLibraryDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.common_word_warning));
+        dialog.setTitle(R.string.common_word_warning);
         dialog.setIcon(R.drawable.delete_96);
-        dialog.setMessage(Helper.getResString(R.string.design_library_firebase_dialog_description_confirm_uncheck_firebase));
+        dialog.setMessage(R.string.design_library_firebase_dialog_description_confirm_uncheck_firebase);
         dialog.setCancelable(false);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_delete), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_delete, (v, which) -> {
             firebaseLibraryBean.useYn = "N";
             libSwitch.setChecked(false);
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), (v, which) -> {
+        dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> {
             libSwitch.setChecked(true);
             v.dismiss();
         });
         dialog.show();
-    }
-
-    @Override
-    public void onBackPressed() {
-        getIntent().putExtra("firebase", firebaseLibraryBean);
-        setResult(RESULT_OK, getIntent());
-        super.onBackPressed();
     }
 
     @Override
@@ -154,8 +148,7 @@ public class ManageFirebaseActivity extends BaseAppCompatActivity implements Vie
                     firebaseLibraryBean.useYn = "Y";
                 }
             } else {
-                SketchwareUtil.toast("Configure Firebase settings first, either by importing google-services.json, " +
-                        "or by manually entering the project's details.", Toast.LENGTH_LONG);
+                SketchwareUtil.toast(Helper.getResString(R.string.firebase_configure_firebase_first), Toast.LENGTH_LONG);
             }
         }
     }
@@ -170,10 +163,19 @@ public class ManageFirebaseActivity extends BaseAppCompatActivity implements Vie
         Toolbar toolbar = binding.toolbar.toolbar;
         setSupportActionBar(toolbar);
         binding.toolbar.layoutMainLogo.setVisibility(View.GONE);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.design_library_firebase_title_firebase_manager));
+        getSupportActionBar().setTitle(R.string.design_library_firebase_title_firebase_manager);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
-        toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getIntent().putExtra("firebase", firebaseLibraryBean);
+                setResult(RESULT_OK, getIntent());
+                finish();
+            }
+        });
 
         s = new DB(getApplicationContext(), "P1");
         firebaseLibraryBean = getIntent().getParcelableExtra("firebase");
@@ -185,7 +187,7 @@ public class ManageFirebaseActivity extends BaseAppCompatActivity implements Vie
         binding.tvTitleProjectId.setText(
                 Helper.getResString(R.string.design_library_firebase_title_project_id));
         binding.tvTitleAppId.setText(
-                Helper.getResString(R.string.design_library_firebase_title_app_id));
+                Helper.getResString(R.string.design_library_admob_title_app_id));
         binding.tvTitleApiKey.setText(
                 Helper.getResString(R.string.design_library_firebase_title_api_key));
         binding.tvTitleStorageUrl.setText(
@@ -275,7 +277,7 @@ public class ManageFirebaseActivity extends BaseAppCompatActivity implements Vie
     private void showImportJsonDialog() {
         FilePickerOptions options = new FilePickerOptions();
         options.setExtensions(new String[]{"json"});
-        options.setTitle("Select your google-services.json");
+        options.setTitle(Helper.getResString(R.string.manage_firebase_select_google_services_json));
 
         FilePickerCallback callback = new FilePickerCallback() {
             @Override

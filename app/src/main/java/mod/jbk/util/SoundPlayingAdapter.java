@@ -19,6 +19,8 @@ import java.util.Timer;
 import java.util.TimerTask;
 
 import pro.sketchware.utility.SketchwareUtil;
+import mod.hey.studios.util.Helper;
+import pro.sketchware.R;
 
 public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHolder> extends RecyclerView.Adapter<VH> {
     protected final SoundPlayer soundPlayer;
@@ -34,6 +36,9 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
     protected abstract Path getAudio(int position);
 
     protected VH getViewHolder(int position) {
+        if (recyclerView == null) {
+            return null;
+        }
         //noinspection unchecked
         return (VH) recyclerView.findViewHolderForLayoutPosition(position);
     }
@@ -126,11 +131,16 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
                     adapter.notifyItemChanged(position);
                 }
             } else {
-                if (mediaPlayer != null && mediaPlayer.isPlaying()) {
+                if (mediaPlayer != null) {
                     timer.cancel();
-                    mediaPlayer.pause();
+                    if (mediaPlayer.isPlaying()) {
+                        mediaPlayer.pause();
+                    }
                     mediaPlayer.release();
-                    adapter.notifyItemChanged(nowPlayingPosition);
+                    mediaPlayer = null;
+                    if (nowPlayingPosition != -1) {
+                        adapter.notifyItemChanged(nowPlayingPosition);
+                    }
                 }
 
                 nowPlayingPosition = position;
@@ -146,6 +156,10 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
                     adapter.getData(position).curSoundPosition = 0;
                     adapter.notifyItemChanged(position);
                     nowPlayingPosition = -1;
+                    mp.release();
+                    if (mediaPlayer == mp) {
+                        mediaPlayer = null;
+                    }
                 });
 
                 var audio = adapter.getAudio(position);
@@ -157,7 +171,7 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
                     nowPlayingPosition = -1;
 
                     LogUtil.e("SoundPlayer", "Failed to play Sound " + audio, e);
-                    SketchwareUtil.toastError("Failed to play Sound: " + e);
+                    SketchwareUtil.toastError(Helper.getResString(R.string.sound_playing_failed_to_play_sound, e));
                 }
             }
         }
@@ -170,8 +184,12 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
                 nowPlayingPosition = -1;
             }
 
-            if (mediaPlayer != null && mediaPlayer.isPlaying()) {
-                mediaPlayer.pause();
+            if (mediaPlayer != null) {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                }
+                mediaPlayer.release();
+                mediaPlayer = null;
             }
         }
 
@@ -180,16 +198,26 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
         }
 
         private void reschedule(int position) {
+            timer.cancel();
             timer = new Timer();
             timer.schedule(new TimerTask() {
                 @Override
                 public void run() {
                     context.runOnUiThread(() -> {
+                        if (mediaPlayer == null || !mediaPlayer.isPlaying()) {
+                            timer.cancel();
+                            return;
+                        }
                         var holder = adapter.getViewHolder(position);
                         if (holder != null) {
-                            int positionInS = mediaPlayer.getCurrentPosition() / 1000;
-                            holder.getCurrentPosition().setText(String.format("%d:%02d", positionInS / 60, positionInS % 60));
-                            holder.getPlaybackProgress().setProgress(mediaPlayer.getCurrentPosition() / 100);
+                            int currentPosition = mediaPlayer.getCurrentPosition();
+                            int positionInS = currentPosition / 1000;
+                            if (holder.getCurrentPosition() != null) {
+                                holder.getCurrentPosition().setText(String.format("%d:%02d", positionInS / 60, positionInS % 60));
+                            }
+                            if (holder.getPlaybackProgress() != null) {
+                                holder.getPlaybackProgress().setProgress(currentPosition / 100);
+                            }
                         } else {
                             timer.cancel();
                             isNowPlayingItemOffscreen = true;

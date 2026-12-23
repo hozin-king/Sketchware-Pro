@@ -27,7 +27,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.besome.sketch.lib.base.CollapsibleViewHolder;
 import com.besome.sketch.lib.ui.CollapsibleButton;
-import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
@@ -46,6 +45,7 @@ import mod.hey.studios.util.Helper;
 import mod.hilal.saif.components.ComponentsHandler;
 import mod.jbk.util.OldResourceIdMapper;
 import pro.sketchware.R;
+import pro.sketchware.databinding.ManageCustomComponentBinding;
 import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.SketchwareUtil;
 
@@ -61,25 +61,25 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
     public void onCreate(Bundle _savedInstanceState) {
         enableEdgeToEdgeNoContrast();
         super.onCreate(_savedInstanceState);
-        setContentView(R.layout.manage_custom_component);
-        init();
+        ManageCustomComponentBinding binding = ManageCustomComponentBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+        init(binding);
     }
 
-    private void init() {
-        MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
+    private void init(ManageCustomComponentBinding binding) {
+        setSupportActionBar(binding.toolbar);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setHomeButtonEnabled(true);
-        toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
+        binding.toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
 
-        tv_guide = findViewById(R.id.tv_guide);
-        componentView = findViewById(R.id.list);
+        tv_guide = binding.tvGuide;
+        componentView = binding.list;
 
-        findViewById(R.id.fab).setOnClickListener(_view ->
+        binding.fab.setOnClickListener(_view ->
                 startActivity(new Intent(getApplicationContext(), AddCustomComponentActivity.class)));
 
         {
-            View view = findViewById(R.id.content);
+            View view = binding.content;
             int left = view.getPaddingLeft();
             int top = view.getPaddingTop();
             int right = view.getPaddingRight();
@@ -93,7 +93,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
         }
 
         {
-            View view = findViewById(R.id.app_bar_layout);
+            View view = binding.appBarLayout;
             int left = view.getPaddingLeft();
             int top = view.getPaddingTop();
             int right = view.getPaddingRight();
@@ -107,7 +107,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
         }
 
         {
-            View view = findViewById(R.id.fab);
+            View view = binding.fab;
             ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
             int end = lp.getMarginEnd();
             int bottom = lp.bottomMargin;
@@ -130,7 +130,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, 0, 0, "Import");
+        menu.add(0, 0, 0, R.string.common_word_import);
         return super.onCreateOptionsMenu(menu);
     }
 
@@ -176,7 +176,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
 
     private void showFilePickerDialog() {
         FilePickerOptions options = new FilePickerOptions();
-        options.setTitle("Select .json selector file");
+        options.setTitle(Helper.getResString(R.string.manage_custom_component_select_json_selector_file));
         options.setExtensions(new String[]{"json"});
 
         FilePickerCallback callback = new FilePickerCallback() {
@@ -204,7 +204,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
                 .collect(Collectors.toList());
         if (componentNames.size() > 1) {
             MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-            dialog.setTitle(Helper.getResString(R.string.logic_editor_title_select_component));
+            dialog.setTitle(R.string.logic_editor_title_select_component);
             ArrayList<Integer> selectedPositions = new ArrayList<>();
             var listView = new ListView(this);
             ArrayAdapter<String> arrayAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_multiple_choice, componentNames);
@@ -222,7 +222,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
                 }
             });
             dialog.setView(listView);
-            dialog.setPositiveButton(Helper.getResString(R.string.common_word_import), (v, which) -> {
+            dialog.setPositiveButton(R.string.common_word_import, (v, which) -> {
                 for (int position : selectedPositions) {
                     var component = components.get(position);
                     if (position != -1 && ComponentsHandler.isValidComponent(component)) {
@@ -235,7 +235,7 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
                 readSettings();
                 v.dismiss();
             });
-            dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+            dialog.setNegativeButton(R.string.common_word_cancel, null);
             dialog.show();
         } else {
             var component = components.get(0);
@@ -257,17 +257,17 @@ public class ManageCustomComponentActivity extends BaseAppCompatActivity {
     private void export(int position) {
         String componentName = componentsList.get(position).get("name").toString();
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.common_word_export));
+        dialog.setTitle(R.string.common_word_export);
         dialog.setMessage(Helper.getResString(R.string.developer_tools_component_message_export, componentName));
         dialog.setIcon(R.drawable.export_96);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_yes), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_yes, (v, which) -> {
             String fileName = componentName + ".json";
             String filePath = new File(COMPONENT_EXPORT_DIR, fileName).getAbsolutePath();
             FileUtil.writeFile(filePath, getGson().toJson(List.of(componentsList.get(position))));
             SketchwareUtil.toast(Helper.getResString(R.string.developer_tools_component_success_message_export, filePath));
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 

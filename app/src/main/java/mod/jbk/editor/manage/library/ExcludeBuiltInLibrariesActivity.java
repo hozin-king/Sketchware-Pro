@@ -18,6 +18,7 @@ import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -137,15 +138,15 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
     }
 
     public static String getItemTitle() {
-        return "Exclude built-in libraries";
+        return Helper.getResString(R.string.msg_exclude_built_in_libraries);
     }
 
     public static String getDefaultItemDescription() {
-        return "Use custom Library versions";
+        return Helper.getResString(R.string.exclude_built_in_libraries_use_custom_library_versions);
     }
 
     public static String getSelectedLibrariesItemDescription() {
-        return "%1$d/%2$d built-in libraries excluded";
+        return Helper.getResString(R.string.exclude_built_in_libraries_builtin_libraries_excluded);
     }
 
     @Override
@@ -168,8 +169,25 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         setSupportActionBar(binding.toolbar);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-        getSupportActionBar().setTitle("Exclude built-in libraries");
-        binding.toolbar.setNavigationOnClickListener(view -> onBackPressed());
+        getSupportActionBar().setTitle(R.string.msg_exclude_built_in_libraries);
+        binding.toolbar.setNavigationOnClickListener(view -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (config != null && config.first.equals(isExcludingEnabled) && config.second.equals(excludedLibraries)) {
+                    finish();
+                } else {
+                    k();
+                    try {
+                        new Handler(Looper.myLooper()).postDelayed(() ->
+                                new SaveConfigTask(ExcludeBuiltInLibrariesActivity.this).execute(), 500);
+                    } catch (Exception e) {
+                        onSaveError(e);
+                    }
+                }
+            }
+        });
 
         binding.tvEnable.setText(Helper.getResString(R.string.design_library_settings_title_enabled));
 
@@ -197,7 +215,7 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(Menu.NONE, Menu.NONE, Menu.NONE, "Reset")
+        menu.add(Menu.NONE, Menu.NONE, Menu.NONE, R.string.common_word_reset)
                 .setIcon(AppCompatResources.getDrawable(this, R.drawable.history_24px))
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         return true;
@@ -206,7 +224,7 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem menuItem) {
         String title = menuItem.getTitle().toString();
-        if (title.equals("Reset")) {
+        if (title.equals(getString(R.string.common_word_reset))) {
             showResetDialog();
         } else {
             return false;
@@ -214,23 +232,8 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         return false;
     }
 
-    @Override
-    public void onBackPressed() {
-        if (config != null && config.first.equals(isExcludingEnabled) && config.second.equals(excludedLibraries)) {
-            super.onBackPressed();
-        } else {
-            k();
-            try {
-                new Handler(Looper.myLooper()).postDelayed(() ->
-                        new SaveConfigTask(this).execute(), 500);
-            } catch (Exception e) {
-                onSaveError(e);
-            }
-        }
-    }
-
     private void onSaveError(Throwable throwable) {
-        String errorMessage = "Couldn't save configuration: " + throwable.getMessage();
+        String errorMessage = Helper.getResString(R.string.exclude_built_in_libraries_couldnt_save_configuration, throwable.getMessage());
         LogUtil.e(TAG, errorMessage, throwable);
         onSaveError(errorMessage);
     }
@@ -274,16 +277,16 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
     private void showResetDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.rollback_96);
-        dialog.setTitle(Helper.getResString(R.string.common_word_reset));
-        dialog.setMessage("Reset excluded built-in libraries? This action cannot be undone.");
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_reset), (v, which) -> {
+        dialog.setTitle(R.string.common_word_reset);
+        dialog.setMessage(R.string.msg_reset_excluded_built_in_libraries);
+        dialog.setPositiveButton(R.string.common_word_reset, (v, which) -> {
             saveConfig(sc_id, false, Collections.emptyList());
             binding.libSwitch.setChecked(false);
             excludedLibraries = Collections.emptyList();
             refresh();
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -291,7 +294,7 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         DialogSelectLibrariesBinding binding = DialogSelectLibrariesBinding.inflate(getLayoutInflater());
 
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle("Select built-in libraries");
+        dialog.setTitle(R.string.title_select_built_in_libraries);
 
         // magic to initialize scrollbars even without android:scrollbars defined in XML
         // https://stackoverflow.com/a/48698300/10929762
@@ -328,12 +331,12 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         });
 
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             excludedLibraries = adapter.getSelectedBuiltInLibraries();
             v.dismiss();
             refresh();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
 
         dialog.show();
     }
@@ -356,7 +359,7 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
 
         @Override
         public void a(String s) {
-            activity.get().onSaveError("Couldn't save configuration: " + s);
+            activity.get().onSaveError(Helper.getResString(R.string.exclude_built_in_libraries_couldnt_save_configuration, s));
         }
 
         @Override

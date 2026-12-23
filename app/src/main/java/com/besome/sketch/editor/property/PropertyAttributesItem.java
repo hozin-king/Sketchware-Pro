@@ -28,7 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 
 import a.a.a.Kw;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.PropertyInputItemBinding;
@@ -106,7 +106,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
     }
 
     public void setKey(String key) {
-        mB.a(this);
+        UiUtils.a(this);
         this.key = key;
         int identifier = getResources().getIdentifier(key, "string", getContext().getPackageName());
         if (identifier > 0) {
@@ -117,7 +117,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                 binding.propertyMenuItem.tvTitle.setText(Helper.getResString(identifier));
                 return;
             }
-            tvValue.setText("Configure parent attributes");
+            tvValue.setText(R.string.property_attributes_item_configure_parent_attributes);
             imgLeftIcon.setImageResource(icon);
         }
     }
@@ -141,6 +141,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
     }
 
     public void setBeans(ArrayList<ViewBean> beans) {
+        this.beans.clear();
         this.beans.addAll(beans);
     }
 
@@ -189,13 +190,13 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                 }
             }
             new MaterialAlertDialogBuilder(getContext())
-                    .setTitle("Choose an attributes")
+                    .setTitle(R.string.property_attributes_item_choose_an_attribute)
                     .setAdapter(
                             new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, list), (d, w) -> {
                                 var attr = list.get(w);
                                 if (RELATIVE_IDS.contains(attr)) {
                                     new MaterialAlertDialogBuilder(getContext())
-                                            .setTitle("Choose an id")
+                                            .setTitle(R.string.property_attributes_item_choose_an_id)
                                             .setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, ids), (d2, w2) -> {
                                                 var id = ids.get(w2);
                                                 if (new CircularDependencyDetector(beans, bean).isLegalAttribute(id, attr)) {
@@ -204,10 +205,10 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                                                         valueChangeListener.a(key, value);
                                                     adapter.submitList(new ArrayList<>(value.keySet()));
                                                 } else {
-                                                    SketchwareUtil.toastError("IllegalStateException : Circular dependencies cannot exist in RelativeLayout");
+                                                    SketchwareUtil.toastError(Helper.getResString(R.string.property_attributes_item_circular_dependency_error));
                                                 }
                                             })
-                                            .setNegativeButton("Cancel", (d2, which) -> d.dismiss())
+                                            .setNegativeButton(R.string.common_word_cancel, (d2, which) -> d.dismiss())
                                             .show();
                                 } else {
                                     value.put(attr, "false");
@@ -216,7 +217,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                                     adapter.submitList(new ArrayList<>(value.keySet()));
                                 }
                             })
-                    .setNegativeButton("Cancel", (d, which) -> d.dismiss())
+                    .setNegativeButton(R.string.common_word_cancel, (d, which) -> d.dismiss())
                     .show();
         });
     }
@@ -285,7 +286,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                     var filteredIds = new ArrayList<>(ids);
                     filteredIds.remove(value.get(attr));
                     new MaterialAlertDialogBuilder(getContext())
-                            .setTitle("Choose an id")
+                            .setTitle(R.string.property_attributes_item_choose_an_id)
                             .setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, filteredIds), (d, w) -> {
                                 var id = filteredIds.get(w);
                                 value.put(attr, id);
@@ -293,21 +294,21 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                                 if (valueChangeListener != null)
                                     valueChangeListener.a(key, value);
                             })
-                            .setNegativeButton("Cancel", (d, which) -> d.dismiss())
+                            .setNegativeButton(R.string.common_word_cancel, (d, which) -> d.dismiss())
                             .show();
                 });
                 itemView.setOnLongClickListener(v -> {
                     MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(getContext());
                     dialog.setTitle(R.string.common_word_delete);
-                    dialog.setMessage("Are you sure you want to delete " + attr + "?");
-                    dialog.setPositiveButton("Yes", (view, which) -> {
+                    dialog.setMessage(Helper.getResString(R.string.property_confirm_delete_attr, attr));
+                    dialog.setPositiveButton(R.string.common_word_yes, (view, which) -> {
                         value.remove(attr);
                         if (valueChangeListener != null)
                             valueChangeListener.a(key, value);
                         submitList(new ArrayList<>(value.keySet()));
                         view.dismiss();
                     });
-                    dialog.setNegativeButton("No", (view, which) -> view.dismiss());
+                    dialog.setNegativeButton(R.string.common_word_no, (view, which) -> view.dismiss());
                     dialog.show();
                     return true;
                 });
@@ -335,8 +336,8 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                 itemView.setOnLongClickListener(v -> {
                     MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(getContext());
                     dialog.setTitle(R.string.common_word_delete);
-                    dialog.setMessage("Are you sure you want to delete " + attr + "?");
-                    dialog.setPositiveButton("Yes", (view, which) -> {
+                    dialog.setMessage(Helper.getResString(R.string.property_confirm_delete_attr, attr));
+                    dialog.setPositiveButton(R.string.common_word_yes, (view, which) -> {
                         value.remove(attr);
                         if (valueChangeListener != null)
                             valueChangeListener.a(key, value);
@@ -344,7 +345,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                         view.dismiss();
                     });
 
-                    dialog.setNegativeButton("No", (view, which) -> view.dismiss());
+                    dialog.setNegativeButton(R.string.common_word_no, (view, which) -> view.dismiss());
                     dialog.show();
                     return true;
                 });

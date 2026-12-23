@@ -1,7 +1,5 @@
 package mod.hey.studios.activity.managers.java;
 
-import pro.sketchware.R;
-
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
@@ -16,6 +14,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.PopupMenu;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -26,9 +25,15 @@ import com.google.gson.Gson;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -118,17 +123,20 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
         frc = new FileResConfig(sc_id);
         fpu = new FilePathUtil();
         current_path = Uri.parse(fpu.getPathJava(sc_id)).getPath();
-        refresh();
-    }
 
-    @Override
-    public void onBackPressed() {
-        if (Objects.equals(Uri.parse(current_path).getPath(), Uri.parse(fpu.getPathJava(sc_id)).getPath())) {
-            super.onBackPressed();
-        } else {
-            current_path = current_path.substring(0, current_path.lastIndexOf("/"));
-            refresh();
-        }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (Objects.equals(Uri.parse(current_path).getPath(), Uri.parse(fpu.getPathJava(sc_id)).getPath())) {
+                    finish();
+                } else {
+                    current_path = current_path.substring(0, current_path.lastIndexOf("/"));
+                    refresh();
+                }
+            }
+        });
+
+        refresh();
     }
 
     private void setupUI() {
@@ -182,9 +190,9 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
         var dialog = new MaterialAlertDialogBuilder(this)
                 .setView(dialogBinding.getRoot())
                 .setTitle(R.string.assets_manager_add_new)
-                .setMessage("File extension will be added automatically based on the file type you select")
-                .setNegativeButton("Cancel", (dialogInterface, i) -> dialogInterface.dismiss())
-                .setPositiveButton("Create", null)
+                .setMessage(R.string.manage_java_file_extension_auto_added)
+                .setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss())
+                .setPositiveButton(R.string.common_word_create, null)
                 .create();
 
         dialog.setOnShowListener(dialogInterface -> {
@@ -195,7 +203,7 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
             positiveButton.setOnClickListener(view -> {
                 String name = Helper.getText(inputText);
                 if (name.isEmpty()) {
-                    SketchwareUtil.toastError("Invalid file name");
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_java_invalid_file_name));
                     return;
                 }
 
@@ -222,12 +230,12 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
                     extension = "";
                     newFileContent = "";
                 } else {
-                    SketchwareUtil.toast("Select a file type");
+                    SketchwareUtil.toast(Helper.getResString(R.string.manage_assets_select_file_type));
                     return;
                 }
                 String targetPath = new File(current_path, name + extension).getAbsolutePath();
                 if (FileUtil.isExistFile(targetPath)) {
-                    SketchwareUtil.toastError((isFolder ? "Folder" : "File") + " already exists");
+                    SketchwareUtil.toastError(Helper.getResString(isFolder ? R.string.manage_java_folder_already_exists : R.string.manage_java_file_already_exists));
                     return;
                 }
 
@@ -239,10 +247,10 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
 
                 if (FileUtil.isExistFile(targetPath)) {
                     refresh();
-                    SketchwareUtil.toast((isFolder ? "Folder" : "File") + " was created successfully");
+                    SketchwareUtil.toast(Helper.getResString(isFolder ? R.string.manage_java_folder_created_successfully : R.string.manage_assets_file_created_successfully));
                     dialog.dismiss();
                 } else {
-                    SketchwareUtil.toastError("Failed to create " + (isFolder ? "folder" : "file"));
+                    SketchwareUtil.toastError(Helper.getResString(isFolder ? R.string.manage_java_failed_to_create_folder : R.string.manage_java_failed_to_create_file));
                 }
             });
 
@@ -265,21 +273,25 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
         FilePickerOptions options = new FilePickerOptions();
         options.setMultipleSelection(true);
         options.setExtensions(new String[]{"java", "kt"});
-        options.setTitle("Select Java/Kotlin file(s)");
+        options.setTitle(Helper.getResString(R.string.manage_java_select_java_kotlin_files));
 
         FilePickerCallback callback = new FilePickerCallback() {
             @Override
             public void onFilesSelected(@NotNull List<? extends File> files) {
-                for (File file : files) {
-                    String fileContent = FileUtil.readFile(file.getAbsolutePath());
+                ExecutorService executor = Executors.newSingleThreadExecutor();
+                executor.execute(() -> {
+                    for (File file : files) {
+                        String fileContent = FileUtil.readFile(file.getAbsolutePath());
 
-                    if (fileContent.contains("package ")) {
-                        fileContent = fileContent.replaceFirst(PACKAGE_DECL_REGEX, "package " + getCurrentPkgName() + (file.getName().endsWith(".java") ? ";" : "") + "\n");
+                        if (fileContent.contains("package ")) {
+                            fileContent = fileContent.replaceFirst(PACKAGE_DECL_REGEX, "package " + getCurrentPkgName() + (file.getName().endsWith(".java") ? ";" : "") + "\n");
+                        }
+
+                        FileUtil.writeFile(new File(current_path, file.getName()).getAbsolutePath(), fileContent);
                     }
-
-                    FileUtil.writeFile(new File(current_path, file.getName()).getAbsolutePath(), fileContent);
-                    refresh();
-                }
+                    runOnUiThread(ManageJavaActivity.this::refresh);
+                    executor.shutdown();
+                });
             }
         };
 
@@ -292,24 +304,66 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
         var inputText = dialogBinding.inputText;
         var renameOccurrencesCheckBox = dialogBinding.renameOccurrencesCheckBox;
 
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Rename " + filesAdapter.getFileName(position)).setView(dialogBinding.getRoot()).setNegativeButton("Cancel", (dialogInterface, i) -> dialogInterface.dismiss()).setPositiveButton("Rename", (dialogInterface, i) -> {
-            if (!Helper.getText(inputText).isEmpty()) {
-                if (!filesAdapter.isFolder(position)) {
-                    if (frc.getJavaManifestList().contains(filesAdapter.getFullName(position))) {
-                        frc.getJavaManifestList().remove(filesAdapter.getFullName(position));
-                        FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(frc.listJavaManifest));
-                        SketchwareUtil.toast("NOTE: Removed Activity from manifest");
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(Helper.getResString(R.string.manage_assets_rename_item_title, filesAdapter.getFileName(position))).setView(dialogBinding.getRoot()).setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss()).setPositiveButton(R.string.assets_manager_rename, (dialogInterface, i) -> {
+            String newName = Helper.getText(inputText).trim();
+            if (!newName.isEmpty()) {
+                String oldPath = filesAdapter.getItem(position);
+                String newPath = new File(current_path, newName).getAbsolutePath();
+                boolean isFolder = filesAdapter.isFolder(position);
+                String oldFullName = filesAdapter.getFullName(position);
+                String oldNameWoExt = filesAdapter.getFileNameWoExt(position);
+                String newNameWoExt = FileUtil.getFileNameNoExtension(newName);
+                String newFullName = oldFullName.endsWith(oldNameWoExt)
+                        ? oldFullName.substring(0, oldFullName.length() - oldNameWoExt.length()) + newNameWoExt
+                        : newNameWoExt;
+                boolean renameOccurrences = !isFolder && renameOccurrencesCheckBox.isChecked();
+
+                if (!FileUtil.renameFile(oldPath, newPath)) {
+                    File tempFile = new File(newPath + ".tmp_rename");
+                    if (!FileUtil.isExistFile(oldPath) && tempFile.exists()) {
+                        tempFile.renameTo(new File(oldPath));
+                    }
+                    if (!FileUtil.isExistFile(oldPath)) {
+                        refresh();
+                    }
+                    SketchwareUtil.toastError(Helper.getResString(R.string.common_error_unknown));
+                    dialogInterface.dismiss();
+                    return;
+                }
+
+                if (!isFolder) {
+                    ArrayList<String> javaManifestList = frc.getJavaManifestList();
+                    if (javaManifestList.contains(oldFullName)) {
+                        javaManifestList.remove(oldFullName);
+                        if (renameOccurrences) {
+                            javaManifestList.add(newFullName);
+                        } else {
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_java_note_removed_activity_from_manifest));
+                        }
+                        FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(javaManifestList));
                     }
 
-                    if (renameOccurrencesCheckBox.isChecked()) {
-                        String fileContent = FileUtil.readFile(filesAdapter.getItem(position));
-                        FileUtil.writeFile(filesAdapter.getItem(position), fileContent.replaceAll(filesAdapter.getFileNameWoExt(position), FileUtil.getFileNameNoExtension(Helper.getText(inputText))));
+                    ArrayList<String> serviceManifestList = frc.getServiceManifestList();
+                    if (renameOccurrences && !oldFullName.equals(newFullName)
+                            && serviceManifestList.contains(oldFullName)) {
+                        serviceManifestList.remove(oldFullName);
+                        serviceManifestList.add(newFullName);
+                        FileUtil.writeFile(fpu.getManifestService(sc_id), new Gson().toJson(serviceManifestList));
+                    }
+
+                    if (renameOccurrences && !oldNameWoExt.isEmpty()) {
+                        try {
+                            String fileContent = Files.readString(Paths.get(newPath), StandardCharsets.UTF_8);
+                            FileUtil.writeFile(newPath, replaceClassOccurrencesPreservingPackage(
+                                    fileContent, oldNameWoExt, newNameWoExt, newPath.endsWith(".kt")));
+                        } catch (IOException e) {
+                            SketchwareUtil.toastError(Helper.getResString(R.string.common_error_unknown));
+                        }
                     }
                 }
 
-                FileUtil.renameFile(filesAdapter.getItem(position), new File(current_path, Helper.getText(inputText)).getAbsolutePath());
                 refresh();
-                SketchwareUtil.toast("Renamed successfully");
+                SketchwareUtil.toast(Helper.getResString(R.string.common_word_renamed_successfully));
             }
             dialogInterface.dismiss();
         }).create();
@@ -321,7 +375,7 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
 
         if (!isFolder) {
             renameOccurrencesCheckBox.setVisibility(View.VISIBLE);
-            renameOccurrencesCheckBox.setText("Rename occurrences of \"" + filesAdapter.getFileNameWoExt(position) + "\" in file");
+            renameOccurrencesCheckBox.setText(Helper.getResString(R.string.manage_java_rename_occurrences_in_file, filesAdapter.getFileNameWoExt(position)));
         }
         dialog.show();
 
@@ -329,10 +383,86 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
         inputText.requestFocus();
     }
 
+    static String replaceClassOccurrencesPreservingPackage(String content, String oldName, String newName, boolean isKotlin) {
+        if (oldName.isEmpty()) {
+            return content;
+        }
+        int replaceStart = findPackageStatementEnd(content);
+        StringBuilder result = new StringBuilder(content.length());
+        result.append(content, 0, replaceStart);
+        int i = replaceStart;
+        int len = content.length();
+        int oldLen = oldName.length();
+        while (i < len) {
+            int idx = content.indexOf(oldName, i);
+            if (idx < 0) {
+                result.append(content, i, len);
+                break;
+            }
+            boolean leftBoundary;
+            if (idx == 0) {
+                leftBoundary = true;
+            } else {
+                int before = content.codePointBefore(idx);
+                if (isKotlin && before == '$') {
+                    int beforeDollarIdx = idx - 1;
+                    if (beforeDollarIdx == 0) {
+                        leftBoundary = true;
+                    } else {
+                        int beforeDollar = content.codePointBefore(beforeDollarIdx);
+                        leftBoundary = beforeDollar != '`' && !Character.isJavaIdentifierPart(beforeDollar);
+                    }
+                } else {
+                    leftBoundary = !Character.isJavaIdentifierPart(before);
+                }
+            }
+            int after = idx + oldLen;
+            boolean rightBoundary = after >= len || !Character.isJavaIdentifierPart(content.codePointAt(after));
+            if (leftBoundary && rightBoundary) {
+                result.append(content, i, idx).append(newName);
+                i = after;
+            } else {
+                result.append(content, i, idx + 1);
+                i = idx + 1;
+            }
+        }
+        return result.toString();
+    }
+
+    private static int findPackageStatementEnd(String content) {
+        Matcher matcher = Pattern.compile("^[ \\t\\f]*package\\s+", Pattern.MULTILINE).matcher(content);
+        if (!matcher.find()) {
+            return 0;
+        }
+        int pos = matcher.end();
+        int len = content.length();
+        while (pos < len) {
+            int cp = content.codePointAt(pos);
+            if (cp == '.' || Character.isJavaIdentifierPart(cp)) {
+                pos += Character.charCount(cp);
+            } else {
+                break;
+            }
+        }
+        while (pos < len && (content.charAt(pos) == ' ' || content.charAt(pos) == '\t')) {
+            pos++;
+        }
+        if (pos < len && content.charAt(pos) == ';') {
+            return pos + 1;
+        }
+        if (pos < len && content.charAt(pos) == '\r') {
+            pos++;
+        }
+        if (pos < len && content.charAt(pos) == '\n') {
+            pos++;
+        }
+        return pos;
+    }
+
     private void showDeleteDialog(int position) {
         boolean isInManifest = frc.getJavaManifestList().contains(filesAdapter.getFullName(position));
 
-        new MaterialAlertDialogBuilder(this).setTitle("Delete " + filesAdapter.getFileName(position) + "?").setMessage("Are you sure you want to delete this " + (filesAdapter.isFolder(position) ? "folder" : "file") + "? " + (isInManifest ? "This will also remove it from AndroidManifest. " : "") + "This action cannot be undone.").setPositiveButton(R.string.common_word_delete, (dialog, which) -> {
+        new MaterialAlertDialogBuilder(this).setTitle(Helper.getResString(R.string.common_delete_item_title, filesAdapter.getFileName(position))).setMessage((Helper.getResString(filesAdapter.isFolder(position) ? R.string.common_delete_folder_question : R.string.common_delete_file_question) + " " + (isInManifest ? Helper.getResString(R.string.manage_java_delete_removes_from_manifest) + " " : "") + Helper.getResString(R.string.common_action_cannot_be_undone))).setPositiveButton(R.string.common_word_delete, (dialog, which) -> {
             if (!filesAdapter.isFolder(position) && isInManifest) {
                 frc.getJavaManifestList().remove(filesAdapter.getFullName(position));
                 FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(frc.listJavaManifest));
@@ -340,19 +470,17 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
 
             FileUtil.deleteFile(filesAdapter.getItem(position));
             refresh();
-            SketchwareUtil.toast("Deleted successfully");
+            SketchwareUtil.toast(Helper.getResString(R.string.common_word_deleted_successfully));
         }).setNegativeButton(R.string.common_word_cancel, null).create().show();
     }
 
     private void refresh() {
         if (!FileUtil.isExistFile(fpu.getPathJava(sc_id))) {
             FileUtil.makeDir(fpu.getPathJava(sc_id));
-            refresh();
         }
 
         if (!FileUtil.isExistFile(fpu.getManifestJava(sc_id))) {
             FileUtil.writeFile(fpu.getManifestJava(sc_id), "");
-            refresh();
         }
 
         currentTree.clear();
@@ -488,60 +616,60 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
 
             if (!isFolder(position)) {
                 if (isActivityInManifest) {
-                    popupMenuMenu.add("Remove Activity from manifest");
+                    popupMenuMenu.add(Menu.NONE, 0, Menu.NONE, R.string.manage_java_remove_activity_from_manifest);
                 } else if (!isServiceInManifest) {
-                    popupMenuMenu.add("Add as Activity to manifest");
+                    popupMenuMenu.add(Menu.NONE, 1, Menu.NONE, R.string.manage_java_add_as_activity_to_manifest);
                 }
 
                 if (isServiceInManifest) {
-                    popupMenuMenu.add("Remove Service from manifest");
+                    popupMenuMenu.add(Menu.NONE, 2, Menu.NONE, R.string.manage_java_remove_service_from_manifest);
                 } else if (!isActivityInManifest) {
-                    popupMenuMenu.add("Add as Service to manifest");
+                    popupMenuMenu.add(Menu.NONE, 3, Menu.NONE, R.string.manage_java_add_as_service_to_manifest);
                 }
 
-                popupMenuMenu.add("Edit");
-                popupMenuMenu.add("Edit with...");
+                popupMenuMenu.add(Menu.NONE, 4, Menu.NONE, R.string.common_word_edit);
+                popupMenuMenu.add(Menu.NONE, 5, Menu.NONE, R.string.msg_edit_with);
             }
 
-            popupMenuMenu.add("Rename");
-            popupMenuMenu.add("Delete");
+            popupMenuMenu.add(Menu.NONE, 6, Menu.NONE, R.string.assets_manager_rename);
+            popupMenuMenu.add(Menu.NONE, 7, Menu.NONE, R.string.common_word_delete);
 
             popupMenu.setOnMenuItemClickListener(item -> {
-                switch (item.getTitle().toString()) {
-                    case "Add as Activity to manifest" -> {
+                switch (item.getItemId()) {
+                    case 1 -> {
                         frc.getJavaManifestList().add(getFullName(position));
                         FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(frc.listJavaManifest));
-                        SketchwareUtil.toast("Successfully added " + getFileNameWoExt(position) + " as Activity to AndroidManifest");
+                        SketchwareUtil.toast(Helper.getResString(R.string.manage_java_added_as_activity_to_manifest, getFileNameWoExt(position)));
                     }
-                    case "Remove Activity from manifest" -> {
+                    case 0 -> {
                         if (frc.getJavaManifestList().remove(getFullName(position))) {
                             FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(frc.listJavaManifest));
-                            SketchwareUtil.toast("Successfully removed Activity " + getFileNameWoExt(position) + " from AndroidManifest");
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_java_removed_activity_from_manifest, getFileNameWoExt(position)));
                         } else {
-                            SketchwareUtil.toast("Activity was not defined in AndroidManifest.");
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_java_activity_not_in_manifest));
                         }
                     }
-                    case "Add as Service to manifest" -> {
+                    case 3 -> {
                         frc.getServiceManifestList().add(getFullName(position));
                         FileUtil.writeFile(fpu.getManifestService(sc_id), new Gson().toJson(frc.listServiceManifest));
-                        SketchwareUtil.toast("Successfully added " + getFileNameWoExt(position) + " as Service to AndroidManifest");
+                        SketchwareUtil.toast(Helper.getResString(R.string.manage_java_added_as_service_to_manifest, getFileNameWoExt(position)));
                     }
-                    case "Remove Service from manifest" -> {
+                    case 2 -> {
                         if (frc.getServiceManifestList().remove(getFullName(position))) {
                             FileUtil.writeFile(fpu.getManifestService(sc_id), new Gson().toJson(frc.listServiceManifest));
-                            SketchwareUtil.toast("Successfully removed Service " + getFileNameWoExt(position) + " from AndroidManifest");
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_java_removed_service_from_manifest, getFileNameWoExt(position)));
                         } else {
-                            SketchwareUtil.toast("Service was not defined in AndroidManifest.");
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_java_service_not_in_manifest));
                         }
                     }
-                    case "Edit" -> goEditFile(position);
-                    case "Edit with..." -> {
+                    case 4 -> goEditFile(position);
+                    case 5 -> {
                         Intent launchIntent = new Intent(Intent.ACTION_VIEW);
                         launchIntent.setDataAndType(Uri.fromFile(new File(getItem(position))), "text/plain");
                         startActivity(launchIntent);
                     }
-                    case "Rename" -> showRenameDialog(position);
-                    case "Delete" -> showDeleteDialog(position);
+                    case 6 -> showRenameDialog(position);
+                    case 7 -> showDeleteDialog(position);
                     default -> {
                         return false;
                     }

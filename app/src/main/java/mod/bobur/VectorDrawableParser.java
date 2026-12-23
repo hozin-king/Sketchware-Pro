@@ -9,6 +9,7 @@ import org.w3c.dom.NodeList;
 
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
+import java.util.Locale;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -381,7 +382,7 @@ public class VectorDrawableParser {
     }
 
     private ColorsEditorManager colors() {
-        if (colors == null) colors = new ColorsEditorManager();
+        if (colors == null) colors = new ColorsEditorManager(sc_id);
         ensureColorsXmlPath();
         if (!isEmpty(colorsXmlPath)) colors.contentPath = colorsXmlPath;
         return colors;
@@ -429,7 +430,7 @@ public class VectorDrawableParser {
         return resolveColorForSvg(tint);
     }
 
-    private int dpToPx(int dp) {
+    private int dpToPx(float dp) {
         return (int) (dp * SketchApplication
                 .getContext()
                 .getResources()
@@ -437,7 +438,18 @@ public class VectorDrawableParser {
     }
 
     private String dpToPx(String dp) {
-        return String.valueOf(dpToPx(Integer.parseInt(dp.replaceAll("[^0-9]", ""))));
+        String numeric = dp.replaceAll("[^0-9.]", "");
+        if (numeric.isEmpty()) {
+            return "0";
+        }
+        float px = Float.parseFloat(numeric) * SketchApplication
+                .getContext()
+                .getResources()
+                .getDisplayMetrics().density;
+        if (px > 0f && px < 1f) {
+            return String.valueOf(px);
+        }
+        return String.valueOf((int) px);
     }
 
     public String toSvg() {
@@ -501,13 +513,13 @@ public class VectorDrawableParser {
                 if (!p.getStrokeLineCap().isEmpty()) {
                     svg
                             .append("stroke-linecap=\"")
-                            .append(p.getStrokeLineCap().toLowerCase())
+                            .append(p.getStrokeLineCap().toLowerCase(Locale.ROOT))
                             .append("\" ");
                 }
                 if (!p.getStrokeLineJoin().isEmpty()) {
                     svg
                             .append("stroke-linejoin=\"")
-                            .append(p.getStrokeLineJoin().toLowerCase())
+                            .append(p.getStrokeLineJoin().toLowerCase(Locale.ROOT))
                             .append("\" ");
                 }
                 if (!p.getStrokeMiterLimit().isEmpty()) {

@@ -41,24 +41,23 @@ public class kv extends LinearLayout implements nv {
                     firebaseLibraryBean.useYn = "Y";
                 }
             } else {
-                SketchwareUtil.toast("Configure Firebase settings first, either by importing google-services.json, " +
-                        "or by manually entering the project's details.", Toast.LENGTH_LONG);
+                SketchwareUtil.toast(Helper.getResString(R.string.firebase_configure_firebase_first), Toast.LENGTH_LONG);
             }
         });
     }
 
     private void configureLibraryDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
-        dialog.setTitle(Helper.getResString(R.string.common_word_warning));
+        dialog.setTitle(R.string.common_word_warning);
         dialog.setIcon(R.drawable.delete_96);
-        dialog.setMessage(Helper.getResString(R.string.design_library_firebase_dialog_description_confirm_uncheck_firebase));
+        dialog.setMessage(R.string.design_library_firebase_dialog_description_confirm_uncheck_firebase);
         dialog.setCancelable(false);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_delete), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_delete, (v, which) -> {
             firebaseLibraryBean.useYn = "N";
             binding.libSwitch.setChecked(false);
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), (v, which) -> {
+        dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> {
             binding.libSwitch.setChecked(true);
             v.dismiss();
         });

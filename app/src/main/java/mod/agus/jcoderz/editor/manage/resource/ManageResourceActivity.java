@@ -1,7 +1,5 @@
 package mod.agus.jcoderz.editor.manage.resource;
 
-import pro.sketchware.R;
-
 import android.annotation.SuppressLint;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -15,7 +13,9 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.PopupMenu;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
@@ -25,10 +25,12 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import dev.pranav.filepicker.FilePickerCallback;
 import dev.pranav.filepicker.FilePickerDialogFragment;
@@ -46,6 +48,7 @@ import pro.sketchware.utility.FilePathUtil;
 import pro.sketchware.utility.FileResConfig;
 import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.SketchwareUtil;
+import pro.sketchware.utility.SvgUtils;
 
 @SuppressLint("SetTextI18n")
 public class ManageResourceActivity extends BaseAppCompatActivity {
@@ -56,6 +59,8 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
     private FileResConfig frc;
     private String numProj;
     private String temp;
+
+    private SvgUtils svgUtils;
 
     private ManageFileBinding binding;
 
@@ -86,26 +91,44 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         Helper.fixFileprovider();
         frc = new FileResConfig(numProj);
         fpu = new FilePathUtil();
+        svgUtils = new SvgUtils(this);
         setupDialog();
         checkDir();
         initToolbar();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                try {
+                    temp = temp.substring(0, temp.lastIndexOf("/"));
+                    if (temp.contains("resource")) {
+                        handleAdapter(temp);
+                        handleFab();
+                        return;
+                    }
+                } catch (IndexOutOfBoundsException ignored) {
+                }
+                setResult(RESULT_OK);
+                finish();
+            }
+        });
     }
 
     private void checkDir() {
-        if (FileUtil.isExistFile(fpu.getPathResource(numProj))) {
-            temp = fpu.getPathResource(numProj);
-            handleAdapter(temp);
-            handleFab();
-            return;
+        String resPath = fpu.getPathResource(numProj);
+        File resDir = new File(resPath);
+        if (!resDir.exists()) {
+            new File(resPath, "anim").mkdirs();
+            new File(resPath, "drawable").mkdirs();
+            new File(resPath, "drawable-xhdpi").mkdirs();
+            new File(resPath, "layout").mkdirs();
+            new File(resPath, "menu").mkdirs();
+            new File(resPath, "values").mkdirs();
         }
-        FileUtil.makeDir(fpu.getPathResource(numProj));
-        FileUtil.makeDir(fpu.getPathResource(numProj) + "/anim");
-        FileUtil.makeDir(fpu.getPathResource(numProj) + "/drawable");
-        FileUtil.makeDir(fpu.getPathResource(numProj) + "/drawable-xhdpi");
-        FileUtil.makeDir(fpu.getPathResource(numProj) + "/layout");
-        FileUtil.makeDir(fpu.getPathResource(numProj) + "/menu");
-        FileUtil.makeDir(fpu.getPathResource(numProj) + "/values");
-        checkDir();
+        new File(resPath, "font").mkdirs();
+        temp = resPath;
+        handleAdapter(temp);
+        handleFab();
     }
 
     private void handleAdapter(String str) {
@@ -134,7 +157,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
 
     private void initToolbar() {
         binding.topAppBar.setTitle(R.string.text_title_menu_resource);
-        binding.topAppBar.setNavigationOnClickListener(v -> onBackPressed());
+        binding.topAppBar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         binding.showOptionsButton.setOnClickListener(view -> {
             if (isInMainDirectory()) {
                 createNewDialog(true);
@@ -172,32 +195,16 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         binding.filesListRecyclerView.getAdapter().notifyDataSetChanged();
     }
 
-    @Override
-    public void onBackPressed() {
-        try {
-            temp = temp.substring(0, temp.lastIndexOf("/"));
-            if (temp.contains("resource")) {
-                handleAdapter(temp);
-                handleFab();
-                return;
-            }
-        } catch (IndexOutOfBoundsException ignored) {
-        }
-        setResult(RESULT_OK);
-        finish();
-        super.onBackPressed();
-    }
-
     private void createNewDialog(boolean isFolder) {
         DialogCreateNewFileLayoutBinding dialogBinding = DialogCreateNewFileLayoutBinding.inflate(getLayoutInflater());
         var inputText = dialogBinding.inputText;
 
         var dialog = new MaterialAlertDialogBuilder(this)
                 .setView(dialogBinding.getRoot())
-                .setTitle(isFolder ? "Create a new folder" : "Create a new file")
-                .setMessage("Enter a name for the new " + (isFolder ? "folder" : "file"))
-                .setNegativeButton("Cancel", (dialogInterface, i) -> dialogInterface.dismiss())
-                .setPositiveButton("Create", null)
+                .setTitle(isFolder ? R.string.manage_nativelibs_create_new_folder : R.string.manage_resource_create_new_file)
+                .setMessage(isFolder ? R.string.manage_resource_enter_new_folder_name : R.string.manage_resource_enter_new_file_name)
+                .setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss())
+                .setPositiveButton(R.string.common_word_create, null)
                 .create();
 
         dialogBinding.chipGroupTypes.setVisibility(View.GONE);
@@ -209,7 +216,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             Button positiveButton = ((androidx.appcompat.app.AlertDialog) dialogInterface).getButton(DialogInterface.BUTTON_POSITIVE);
             positiveButton.setOnClickListener(view -> {
                 if (Helper.getText(inputText).isEmpty()) {
-                    SketchwareUtil.toastError("Invalid name");
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_assets_invalid_name));
                     return;
                 }
 
@@ -222,7 +229,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                 }
 
                 if (FileUtil.isExistFile(path)) {
-                    SketchwareUtil.toastError("File exists already");
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_resource_file_exists_already));
                     return;
                 }
                 if (isFolder) {
@@ -231,7 +238,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                     FileUtil.writeFile(path, "<?xml version=\"1.0\" encoding=\"utf-8\"?>");
                 }
                 handleAdapter(temp);
-                SketchwareUtil.toast("Created file successfully");
+                SketchwareUtil.toast(Helper.getResString(R.string.manage_resource_created_file_successfully));
                 dialog.dismiss();
             });
 
@@ -253,24 +260,36 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         FilePickerOptions options = new FilePickerOptions();
         options.setSelectionMode(SelectionMode.BOTH);
         options.setMultipleSelection(true);
-        options.setTitle("Select resource files");
+        options.setTitle(Helper.getResString(R.string.manage_resource_select_resource_files));
 
         FilePickerCallback callback = new FilePickerCallback() {
             @Override
             public void onFilesSelected(@NotNull List<? extends File> files) {
                 if (files.isEmpty()) {
-                    SketchwareUtil.toastError("No files selected");
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_resource_no_files_selected));
                     return;
                 }
-                for (File file : files) {
-                    try {
-                        FileUtil.copyDirectory(file, new File(temp + File.separator + file.getName()));
-                    } catch (IOException e) {
-                        SketchwareUtil.toastError("Couldn't import resource! [" + e.getMessage() + "]");
+                ExecutorService executor = Executors.newSingleThreadExecutor();
+                executor.execute(() -> {
+                    for (File file : files) {
+                        try {
+                            if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".svg")) {
+                                // Android resources use VectorDrawable XML: convert the
+                                // imported SVG instead of storing the raw .svg file.
+                                svgUtils.convert(file.getAbsolutePath(), temp, null);
+                            } else {
+                                FileUtil.copyDirectory(file, new File(temp + File.separator + file.getName()));
+                            }
+                        } catch (Exception e) {
+                            runOnUiThread(() -> SketchwareUtil.toastError(Helper.getResString(R.string.manage_resource_import_resource_failed, e.getMessage())));
+                        }
                     }
-                }
-                handleAdapter(temp);
-                handleFab();
+                    runOnUiThread(() -> {
+                        handleAdapter(temp);
+                        handleFab();
+                    });
+                    executor.shutdown();
+                });
             }
         };
 
@@ -285,13 +304,13 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         var dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.assets_manager_rename)
                 .setView(dialogBinding.getRoot())
-                .setNegativeButton("Cancel", (dialogInterface, i) -> dialogInterface.dismiss())
-                .setPositiveButton("Rename", (dialogInterface, i) -> {
+                .setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss())
+                .setPositiveButton(R.string.assets_manager_rename, (dialogInterface, i) -> {
                     if (!Helper.getText(inputText).isEmpty()) {
                         if (FileUtil.renameFile(path, path.substring(0, path.lastIndexOf("/")) + "/" + Helper.getText(inputText))) {
-                            SketchwareUtil.toast("Renamed successfully");
+                            SketchwareUtil.toast(Helper.getResString(R.string.common_word_renamed_successfully));
                         } else {
-                            SketchwareUtil.toastError("Renaming failed");
+                            SketchwareUtil.toastError(Helper.getResString(R.string.manage_nativelibs_renaming_failed));
                         }
                         handleAdapter(temp);
                         handleFab();
@@ -307,7 +326,6 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             inputText.setText(path);
         }
 
-        dialog.setView(dialogBinding.getRoot());
         dialog.show();
 
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
@@ -316,13 +334,12 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
 
     private void showDeleteDialog(int position) {
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Delete " + Uri.fromFile(new File(adapter.getItem(position))).getLastPathSegment() + "?")
-                .setMessage("Are you sure you want to delete this " + (FileUtil.isDirectory(adapter.getItem(position)) ? "folder" : "file") + "? "
-                        + "This action cannot be undone.")
+                .setTitle(Helper.getResString(R.string.common_delete_item_title, Uri.fromFile(new File(adapter.getItem(position))).getLastPathSegment()))
+                .setMessage((Helper.getResString(FileUtil.isDirectory(adapter.getItem(position)) ? R.string.common_delete_folder_question : R.string.common_delete_file_question) + " " + Helper.getResString(R.string.common_action_cannot_be_undone)))
                 .setPositiveButton(R.string.common_word_delete, (dialog, which) -> {
                     FileUtil.deleteFile(frc.listFileResource.get(position));
                     handleAdapter(temp);
-                    SketchwareUtil.toast("Deleted");
+                    SketchwareUtil.toast(Helper.getResString(R.string.str_deleted));
                 })
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .create()
@@ -341,7 +358,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             }
             startActivity(intent);
         } else {
-            SketchwareUtil.toast("Only XML files can be edited");
+            SketchwareUtil.toast(Helper.getResString(R.string.manage_resource_only_xml_editable));
         }
     }
 
@@ -354,7 +371,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             intent.putExtra("xml", "");
             startActivity(intent);
         } else {
-            SketchwareUtil.toast("Only XML files can be edited");
+            SketchwareUtil.toast(Helper.getResString(R.string.manage_resource_only_xml_editable));
         }
     }
 
@@ -385,10 +402,20 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                 binding.icon.setImageResource(R.drawable.ic_mtrl_folder);
             } else {
                 try {
-                    if (FileUtil.isImageFile(path)) {
+                    if (path.toLowerCase(Locale.ROOT).endsWith(".svg")) {
+                        // Glide cannot decode SVG files: seed a file icon first so a
+                        // failed decode never leaves a recycled view's stale image,
+                        // then render the SVG with the shared Coil/SvgDecoder utility.
+                        binding.icon.setImageResource(R.drawable.ic_mtrl_file);
+                        svgUtils.loadImage(binding.icon, path);
+                    } else if (FileUtil.isImageFile(path)) {
                         Glide.with(ManageResourceActivity.this).load(new File(path)).into(binding.icon);
                     } else if (path.endsWith(".xml") && "drawable".equals(getLastDirectory(path))) {
-                        new VectorDrawableLoader().setImageVectorFromFile(binding.icon, path);
+                        if (!new VectorDrawableLoader().setImageVectorFromFile(binding.icon, path)) {
+                            // Not a renderable vector (shape, layer-list, ...): show the
+                            // file icon instead of keeping the recycled view's old icon.
+                            binding.icon.setImageResource(R.drawable.ic_mtrl_file);
+                        }
                     } else {
                         binding.icon.setImageResource(R.drawable.ic_mtrl_file);
                     }
@@ -402,22 +429,25 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                 popupMenu.inflate(R.menu.popup_menu_double);
                 popupMenu.getMenu().getItem(0).setVisible(false);
                 popupMenu.setOnMenuItemClickListener(item -> {
-                    switch (item.getTitle().toString()) {
-                        case "Edit with..." -> {
-                            if (frc.listFileResource.get(position).endsWith("xml")) {
-                                Intent intent = new Intent(Intent.ACTION_VIEW);
-                                intent.setDataAndType(Uri.fromFile(new File(frc.listFileResource.get(position))), "text/plain");
-                                startActivity(intent);
-                            } else {
-                                SketchwareUtil.toast("Only XML files can be edited");
-                            }
+                    String title = item.getTitle().toString();
+                    if (title.equals(getString(R.string.msg_edit_with))) {
+                        if (frc.listFileResource.get(position).endsWith("xml")) {
+                            Intent intent = new Intent(Intent.ACTION_VIEW);
+                            Uri uri = FileProvider.getUriForFile(getApplicationContext(), getApplicationContext().getPackageName() + ".provider", new File(frc.listFileResource.get(position)));
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                            intent.setDataAndType(uri, "text/plain");
+                            startActivity(intent);
+                        } else {
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_resource_only_xml_editable));
                         }
-                        case "Edit" -> goEdit2(position);
-                        case "Delete" -> showDeleteDialog(position);
-                        case "Rename" -> showRenameDialog(frc.listFileResource.get(position));
-                        default -> {
-                            return false;
-                        }
+                    } else if (title.equals(getString(R.string.common_word_edit))) {
+                        goEdit2(position);
+                    } else if (title.equals(getString(R.string.common_word_delete))) {
+                        showDeleteDialog(position);
+                    } else if (title.equals(getString(R.string.assets_manager_rename))) {
+                        showRenameDialog(frc.listFileResource.get(position));
+                    } else {
+                        return false;
                     }
                     return true;
                 });
@@ -427,7 +457,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             binding.getRoot().setOnLongClickListener(v -> {
                 if (FileUtil.isDirectory(frc.listFileResource.get(position))) {
                     PopupMenu popupMenu = new PopupMenu(ManageResourceActivity.this, binding.more);
-                    popupMenu.getMenu().add("Delete");
+                    popupMenu.getMenu().add(R.string.common_word_delete);
                     popupMenu.setOnMenuItemClickListener(item -> {
                         showDeleteDialog(position);
                         return true;

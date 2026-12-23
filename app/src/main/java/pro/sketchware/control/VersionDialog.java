@@ -7,7 +7,7 @@ import androidx.appcompat.app.AlertDialog;
 import com.besome.sketch.projects.MyProjectSettingActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.DialogAdvancedVersionControlBinding;
@@ -29,7 +29,7 @@ public class VersionDialog {
     public void show() {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity);
         builder.setIcon(R.drawable.numbers_48);
-        builder.setTitle("Advanced Version Control");
+        builder.setTitle(R.string.title_advanced_version_control);
 
         long initialVerCode = MIN_VERSION_CODE;
         try {
@@ -45,8 +45,8 @@ public class VersionDialog {
             binding.versionName2.setText(Helper.getText(activity.binding.verName).split(" ")[1]);
 
         builder.setView(binding.getRoot());
-        builder.setPositiveButton(Helper.getResString(R.string.common_word_save), null);
-        builder.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        builder.setPositiveButton(R.string.common_word_save, null);
+        builder.setNegativeButton(R.string.common_word_cancel, null);
 
         binding.versionName2.addTextChangedListener(new VersionNamePostfixValidator(activity, binding.tilVersionNameExtra));
 
@@ -72,16 +72,16 @@ public class VersionDialog {
             if (validVerCode) {
                 binding.tilVersionCode.setError(null);
             } else {
-                binding.tilVersionCode.setError("Version code must be between 1 and 2100000000");
+                binding.tilVersionCode.setError(Helper.getResString(R.string.version_code_range));
             }
 
             if (validVerName) {
                 binding.tilVersionName.setError(null);
             } else {
-                binding.tilVersionName.setError("Invalid Version Name");
+                binding.tilVersionName.setError(Helper.getResString(R.string.version_invalid_version_name));
             }
 
-            if (!mB.a() && validVerCode && validVerName) {
+            if (!UiUtils.a() && validVerCode && validVerName) {
                 activity.binding.verCode.setText(verCode);
                 activity.binding.verName.setText(!verNamePostfix.isEmpty() ? verName + " " + verNamePostfix : verName);
                 dialog.dismiss();

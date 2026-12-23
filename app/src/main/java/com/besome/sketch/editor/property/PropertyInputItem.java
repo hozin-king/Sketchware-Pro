@@ -1,7 +1,5 @@
 package com.besome.sketch.editor.property;
 
-import pro.sketchware.R;
-
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -42,7 +40,8 @@ import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.IOException;
 import java.io.StringReader;
-import java.text.MessageFormat;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -54,13 +53,13 @@ import java.util.stream.Collectors;
 
 import a.a.a.Jx;
 import a.a.a.Kw;
-import a.a.a.OB;
+import a.a.a.NumericRangeValidator;
 import a.a.a.SB;
 import a.a.a.jC;
 import a.a.a.lC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.uq;
-import a.a.a.yB;
+import a.a.a.MapUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.activities.resourceseditor.components.utils.StringsEditorManager;
@@ -160,7 +159,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
     @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             switch (key) {
                 case "property_id" -> showViewIdDialog();
                 case "property_text", "property_hint" -> showTextInputDialog(9999, false);
@@ -292,40 +291,40 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
                         if (inputValue >= minLimit) {
                             if (inputValue >= minValue && inputValue <= maxValue) {
-                                binding.slider.setValue(inputValue);
+                                binding.slider.setValue(snapToStep(inputValue, minValue, maxValue, stepSize));
                             }
                             binding.tiInput.setError(null);
                         } else {
                             if (key.equals("property_scale_x") || key.equals("property_scale_y")) {
-                                binding.tiInput.setError("Value must be 0.1 or greater");
+                                binding.tiInput.setError(Helper.getResString(R.string.property_value_min_0_1));
                             } else {
-                                binding.tiInput.setError("Value must be 0 or greater");
+                                binding.tiInput.setError(Helper.getResString(R.string.property_value_min_0));
                             }
                         }
                     } else if (key.equals("property_progress") && bean != null) {
                         float maxLimit = bean.max;
                         if (inputValue >= 0 && inputValue <= maxLimit) {
-                            binding.slider.setValue(inputValue);
+                            binding.slider.setValue(snapToStep(inputValue, minValue, maxValue, stepSize));
                             binding.tiInput.setError(null);
                         } else {
-                            binding.tiInput.setError(String.format("Value must be between 0 and %.0f", maxLimit));
+                            binding.tiInput.setError(Helper.getResString(R.string.property_value_between_0_and, maxLimit));
                         }
                     } else {
                         if (inputValue >= minValue && inputValue <= maxValue) {
-                            binding.slider.setValue(inputValue);
+                            binding.slider.setValue(snapToStep(inputValue, minValue, maxValue, stepSize));
                             binding.tiInput.setError(null);
                         } else {
-                            binding.tiInput.setError(String.format("Value must be between %.1f and %.1f", minValue, maxValue));
+                            binding.tiInput.setError(Helper.getResString(R.string.property_value_between, minValue, maxValue));
                         }
                     }
                 } catch (NumberFormatException e) {
-                    binding.tiInput.setError("Invalid value");
+                    binding.tiInput.setError(Helper.getResString(R.string.property_invalid_value));
                 }
             }
         });
 
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             float finalValue;
             try {
                 finalValue = Float.parseFloat(binding.edInput.getText().toString());
@@ -348,8 +347,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
             v.dismiss();
         });
 
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_reset), null);
-        dialog.setNeutralButton("Custom", null);
+        dialog.setNegativeButton(R.string.common_word_reset, null);
+        dialog.setNeutralButton(R.string.common_word_custom, null);
 
         AlertDialog alertDialog = dialog.create();
 
@@ -367,8 +366,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
             sliderAnimator.addUpdateListener(animation -> {
                 float animatedValue = (float) animation.getAnimatedValue();
-                float validAnimatedValue = Math.round(animatedValue / stepSize) * stepSize;
-                validAnimatedValue = Math.max(minValue, Math.min(maxValue, validAnimatedValue));
+                float validAnimatedValue = snapToStep(animatedValue, minValue, maxValue, stepSize);
                 binding.slider.setValue(validAnimatedValue);
                 updateValueDisplay(binding.tvCurrentValue, validAnimatedValue, isInteger);
             });
@@ -383,11 +381,11 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                     binding.sliderSection.setVisibility(View.GONE);
                     binding.tiInput.setVisibility(View.VISIBLE);
                     binding.edInput.requestFocus();
-                    customButton.setText("Slider");
+                    customButton.setText(R.string.common_word_slider);
                 } else {
                     binding.sliderSection.setVisibility(View.VISIBLE);
                     binding.tiInput.setVisibility(View.GONE);
-                    customButton.setText("Custom");
+                    customButton.setText(R.string.common_word_custom);
                 }
             });
 
@@ -400,8 +398,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
                 resetAnimator.addUpdateListener(animation -> {
                     float animatedValue = (float) animation.getAnimatedValue();
-                    float validAnimatedValue = Math.round(animatedValue / stepSize) * stepSize;
-                    validAnimatedValue = Math.max(minValue, Math.min(maxValue, validAnimatedValue));
+                    float validAnimatedValue = snapToStep(animatedValue, minValue, maxValue, stepSize);
                     binding.slider.setValue(validAnimatedValue);
                     updateValueDisplay(binding.tvCurrentValue, validAnimatedValue, isInteger);
                     binding.edInput.setText(isInteger ? String.valueOf((int) validAnimatedValue) :
@@ -484,14 +481,14 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         PropertyNameValidator validator = new PropertyNameValidator(context, binding.tiInput, uq.b, uq.a(), jC.a(sc_id).a(projectFileBean), value);
         validator.a(value);
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             if (validator.b()) {
                 setValue(Helper.getText(binding.edInput));
                 if (valueChangeListener != null) valueChangeListener.a(key, value);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -530,9 +527,9 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
         lengthValidator.a(value);
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) ->
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) ->
                 handleSave(lengthValidator, binding.edInput, binding.edTiAutoCompleteInput, binding.tiAutoCompleteInput, isInject, v));
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
 
         AlertDialog alertDialog = dialog.create();
 
@@ -587,11 +584,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
                 if (inputText.equals(stringsStart)) {
 
-                    String errorMessage = MessageFormat.format(
-                            "Please select a String\n" +
-                                    "or remove \"{0}\" and add the value directly",
-                            stringsStart
-                    );
+                    String errorMessage = Helper.getResString(R.string.property_select_string_or_remove, stringsStart);
                     textAutoCompleteInput.setError(errorMessage);
                 } else {
                     valueChangeListener.a(key, value);
@@ -601,7 +594,22 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         }
     }
 
+    private float snapToStep(float value, float minValue, float maxValue, float stepSize) {
+        float clamped = Math.max(minValue, Math.min(maxValue, value));
+        if (stepSize <= 0f) {
+            return clamped;
+        }
+        BigDecimal min = BigDecimal.valueOf(minValue);
+        BigDecimal step = BigDecimal.valueOf(stepSize);
+        BigDecimal steps = BigDecimal.valueOf(clamped)
+                .subtract(min)
+                .divide(step, 0, RoundingMode.HALF_UP);
+        float snapped = min.add(steps.multiply(step)).floatValue();
+        return Math.max(minValue, Math.min(maxValue, snapped));
+    }
+
     private void loadStringsListMap() {
+        stringsListMap.clear();
         String filePath = FileUtil.getExternalStorageDir().concat("/.sketchware/data/").concat(sc_id.concat("/files/resource/values/strings.xml"));
         StringsEditorManager stringsEditorManager = new StringsEditorManager();
         stringsEditorManager.convertXmlStringsToListMap(FileUtil.readFileIfExist(filePath), stringsListMap);
@@ -610,7 +618,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                 filePath != null) {
             HashMap<String, Object> map = new HashMap<>();
             map.put("key", "app_name");
-            map.put("text", yB.c(lC.b(sc_id), "my_app_name"));
+            map.put("text", MapUtils.c(lC.b(sc_id), "my_app_name"));
             stringsListMap.add(0, map);
         }
     }
@@ -634,7 +642,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                 }
 
                 boolean isExactMatch = keysList.contains(text);
-                textAutoCompleteInput.setError(isExactMatch ? null : "Not found in strings.xml");
+                textAutoCompleteInput.setError(isExactMatch ? null : Helper.getResString(R.string.property_not_found_in_strings_xml));
             }
         });
     }
@@ -653,17 +661,17 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
         binding.edInput.setText(value);
 
-        OB validator = new OB(context, binding.tiInput, minValue, maxValue);
+        NumericRangeValidator validator = new NumericRangeValidator(context, binding.tiInput, minValue, maxValue);
 
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             if (validator.b()) {
                 setValue(Helper.getText(binding.edInput));
                 if (valueChangeListener != null) valueChangeListener.a(key, value);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -682,14 +690,14 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         SB lengthValidator = new SB(context, binding.tiInput, 0, 99);
         lengthValidator.a(value);
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             if (lengthValidator.b()) {
                 setValue(Helper.getText(input));
                 if (valueChangeListener != null) valueChangeListener.a(key, value);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -958,7 +966,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                         var builder =
                                 new MaterialAlertDialogBuilder(getContext())
                                         .setTitle(R.string.common_word_delete)
-                                        .setMessage("Are you sure you want to delete " + attr + "?")
+                                        .setMessage(Helper.getResString(R.string.property_confirm_delete_attr, attr))
                                         .setPositiveButton(
                                                 R.string.common_word_yes,
                                                 (d, w) -> {
@@ -1002,7 +1010,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         var binding = PropertyPopupParentAttrBinding.inflate(LayoutInflater.from(getContext()));
         dialog.setContentView(binding.getRoot());
 
-        binding.title.setText("Shortcuts");
+        binding.title.setText(R.string.common_word_shortcuts);
         binding.viewId.setVisibility(View.GONE);
         binding.sourceCode.setVisibility(View.GONE);
         binding.shortcuts.setVisibility(View.GONE);
@@ -1028,15 +1036,14 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
             @Override
             public void onItemLongClick(LinkedHashMap<String, String> attributes, String attr) {
                 new MaterialAlertDialogBuilder(getContext())
-                        .setTitle("Delete Shortcut")
-                        .setMessage("Delete " + attr + "?")
-                        .setPositiveButton("Delete", (d, w) -> {
+                        .setTitle(R.string.common_word_delete_shortcut)
+                        .setMessage(Helper.getResString(R.string.property_delete_item_question, attr))
+                        .setPositiveButton(R.string.common_word_delete, (d, w) -> {
                             manager.removeShortcut(attr);
                             attributes.remove(attr);
                             adapter.submitList(new ArrayList<>(attributes.keySet()));
-                            adapter.notifyDataSetChanged();
                         })
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.common_word_cancel, null)
                         .show();
             }
         });
@@ -1051,12 +1058,12 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
     private void showAddShortcutDialog(AttributeShortcutsManager manager, AttributesAdapter adapter) {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(getContext());
-        builder.setTitle("Add Shortcut");
+        builder.setTitle(R.string.common_word_add_shortcut);
 
         StyleEditorAddAttrBinding binding = StyleEditorAddAttrBinding.inflate(LayoutInflater.from(getContext()));
         builder.setView(binding.getRoot());
 
-        builder.setPositiveButton("Save", (dialog, which) -> {
+        builder.setPositiveButton(R.string.common_word_save, (dialog, which) -> {
             String name = binding.attrName.getText().toString().trim();
             String value = binding.attrValue.getText().toString().trim();
 
@@ -1068,17 +1075,16 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                 }
                 adapter.setAttributes(shortcutsMap);
                 adapter.submitList(new ArrayList<>(shortcutsMap.keySet()));
-                adapter.notifyDataSetChanged();
             }
         });
 
-        builder.setNegativeButton("Cancel", null);
+        builder.setNegativeButton(R.string.common_word_cancel, null);
         builder.show();
     }
 
     private void addNewAttribute(Map<String, String> attributes) {
         var builder = new MaterialAlertDialogBuilder(getContext());
-        builder.setTitle("Add new attribute");
+        builder.setTitle(R.string.title_add_new_attribute);
 
         PropertyPopupInputTextBinding binding =
                 PropertyPopupInputTextBinding.inflate(LayoutInflater.from(getContext()));
@@ -1086,7 +1092,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         var input = binding.edTiAutoCompleteInput;
         binding.tiInput.setVisibility(View.GONE);
         binding.tiAutoCompleteInput.setVisibility(View.VISIBLE);
-        binding.tiAutoCompleteInput.setHint("Enter new attribute");
+        binding.tiAutoCompleteInput.setHint(R.string.property_enter_new_attribute);
         input.setAdapter(
                 new ArrayAdapter<>(
                         getContext(),

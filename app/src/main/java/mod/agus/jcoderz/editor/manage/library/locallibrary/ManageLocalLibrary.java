@@ -15,6 +15,7 @@ import mod.jbk.util.LogUtil;
 import pro.sketchware.utility.FilePathUtil;
 import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.SketchwareUtil;
+import pro.sketchware.R;
 
 public class ManageLocalLibrary {
 
@@ -26,7 +27,14 @@ public class ManageLocalLibrary {
         String localLibraryConfigPath = new FilePathUtil().getPathLocalLibrary(projectId);
         if (FileUtil.isExistFile(localLibraryConfigPath)) {
             try {
-                list = new Gson().fromJson(FileUtil.readFile(localLibraryConfigPath), Helper.TYPE_MAP_LIST);
+                String content = FileUtil.readFile(localLibraryConfigPath);
+                if (content.trim().isEmpty() || content.trim().equals("null")) {
+                    /* Old projects often have an empty file here, that simply means "no Local libraries" */
+                    list = new ArrayList<>();
+                    return;
+                }
+
+                list = new Gson().fromJson(content, Helper.TYPE_MAP_LIST);
 
                 if (list == null) {
                     LogUtil.w(getClass().getSimpleName(), "Read null from file " + localLibraryConfigPath + ", deleting invalid configuration.");
@@ -36,15 +44,35 @@ public class ManageLocalLibrary {
 
                     // fall-through to shared error handler
                 } else {
+                    list.removeIf(this::isMissingLocalLibrary);
                     return;
                 }
             } catch (JsonParseException e) {
                 // fall-through to shared error handler
             }
 
-            SketchwareUtil.toastError("Invalid Local library configuration found! Temporarily using none");
+            SketchwareUtil.toastError(Helper.getResString(R.string.manage_local_library_invalid_local_lib_config));
         }
         list = new ArrayList<>();
+    }
+
+    private boolean isMissingLocalLibrary(HashMap<String, Object> localLibrary) {
+        String[] pathKeys = {"dexPath", "jarPath", "resPath", "manifestPath", "pgRulesPath", "assetsPath"};
+        boolean hasAnyPath = false;
+        for (String key : pathKeys) {
+            Object value = localLibrary.get(key);
+            if (value instanceof String path && !path.isEmpty()) {
+                hasAnyPath = true;
+                if (new File(path).exists()) {
+                    return false;
+                }
+            }
+        }
+        if (hasAnyPath) {
+            LogUtil.w(getClass().getSimpleName(), "Skipping missing local library: " + localLibrary.get("name"));
+            return true;
+        }
+        return false;
     }
 
     public ArrayList<String> getAssets() {
@@ -59,7 +87,7 @@ public class ManageLocalLibrary {
                 if (assetsPath instanceof String) {
                     assets.add((String) assetsPath);
                 } else {
-                    SketchwareUtil.toastError("Invalid assets path of enabled Local library #" + i, Toast.LENGTH_LONG);
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_local_library_invalid_local_lib_assets_path, i), Toast.LENGTH_LONG);
                 }
             }
         }
@@ -77,7 +105,7 @@ public class ManageLocalLibrary {
             if (dexPath instanceof String) {
                 dexes.add((String) dexPath);
             } else {
-                SketchwareUtil.toastError("Invalid DEX path of enabled Local library #" + i, Toast.LENGTH_LONG);
+                SketchwareUtil.toastError(Helper.getResString(R.string.manage_local_library_invalid_local_lib_dex_path, i), Toast.LENGTH_LONG);
             }
         }
 
@@ -196,7 +224,7 @@ public class ManageLocalLibrary {
                 if (packageName instanceof String) {
                     packageNames.add((String) packageName);
                 } else {
-                    SketchwareUtil.toastError("Invalid package name of enabled Local library #" + i, Toast.LENGTH_LONG);
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_local_library_invalid_local_lib_package_name, i), Toast.LENGTH_LONG);
                 }
             }
         }
@@ -228,7 +256,7 @@ public class ManageLocalLibrary {
                 if (proguardRulesPath instanceof String) {
                     proguardRules.add((String) proguardRulesPath);
                 } else {
-                    SketchwareUtil.toastError("Invalid ProGuard path of enabled Local library #" + i, Toast.LENGTH_LONG);
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_local_library_invalid_local_lib_proguard_path, i), Toast.LENGTH_LONG);
                 }
             }
         }
@@ -247,7 +275,7 @@ public class ManageLocalLibrary {
                 if (resPath instanceof String) {
                     localLibraryRes.add((String) resPath);
                 } else {
-                    SketchwareUtil.toastError("Invalid res/ folder path of enabled Local library #" + i, Toast.LENGTH_LONG);
+                    SketchwareUtil.toastError(Helper.getResString(R.string.manage_local_library_invalid_local_lib_res_path, i), Toast.LENGTH_LONG);
                 }
             }
         }

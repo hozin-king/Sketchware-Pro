@@ -15,6 +15,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.view.ViewCompat;
@@ -38,10 +41,9 @@ import java.util.Map;
 import a.a.a.Kw;
 import a.a.a.cC;
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.ro;
 import mod.hey.studios.project.ProjectSettings;
-import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.CommonCategoryTriangleItemBinding;
 import pro.sketchware.databinding.PropertyBinding;
@@ -58,6 +60,19 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
     private int layoutPosition;
 
     private LinearLayout content;
+
+    private final ActivityResultLauncher<Intent> manageImageLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (result.getResultCode() == RESULT_OK && jC.d(sc_id) != null && data != null) {
+                    String var4 = data.getStringExtra("sc_id");
+                    ArrayList<ProjectResourceBean> resList = data.getParcelableArrayListExtra("result");
+                    if (jC.d(var4) != null) {
+                        jC.d(var4).b(resList);
+                        m();
+                    }
+                }
+            });
 
     @Override
     public void a(String var1, Object var2) {
@@ -136,26 +151,6 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
     }
 
     @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 209 && resultCode == -1 && jC.d(sc_id) != null && data != null) {
-            String var4 = data.getStringExtra("sc_id");
-            ArrayList<ProjectResourceBean> result = data.getParcelableArrayListExtra("result");
-            if (jC.d(var4) != null) {
-                jC.d(var4).b(result);
-                m();
-            }
-        }
-
-    }
-
-    @Override
-    public void onBackPressed() {
-        propertyItems.updateBeanFromUI(viewBean);
-        o();
-    }
-
-    @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         binding = PropertyBinding.inflate(getLayoutInflater());
@@ -167,6 +162,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
 
         if (!j()) {
             finish();
+            return;
         }
 
         ro w = new ro(getApplicationContext());
@@ -174,10 +170,18 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
         Toolbar toolbar = binding.toolbar.toolbar;
         setSupportActionBar(toolbar);
         binding.toolbar.layoutMainLogo.setVisibility(View.GONE);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.edit_view_properties_title));
+        getSupportActionBar().setTitle(R.string.edit_view_properties_title);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
-        toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                propertyItems.updateBeanFromUI(viewBean);
+                o();
+            }
+        });
 
         propertyGroups.add(1);
         propertyGroups.add(2);
@@ -235,6 +239,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
         super.onResume();
         if (!j()) {
             finish();
+            return;
         }
     }
 
@@ -250,7 +255,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
         Intent var1 = new Intent(getApplicationContext(), ManageImageActivity.class);
         var1.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         var1.putExtra("sc_id", sc_id);
-        startActivityForResult(var1, 209);
+        manageImageLauncher.launch(var1);
     }
 
     public class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.ViewHolder> {
@@ -326,7 +331,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements Kw {
 
             @Override
             public void onClick(View var1) {
-                if (!mB.a()) {
+                if (!UiUtils.a()) {
                     if (getLayoutPosition() != -1) {
                         if (getLayoutPosition() != layoutPosition) {
                             notifyItemChanged(layoutPosition);

@@ -15,17 +15,16 @@
         android:layout_height="wrap_content"
         android:layout_marginEnd="20dp"
         android:layout_marginStart="20dp"
-        android:text="Download a dependency"
-        android:textAppearance="?attr/textAppearanceTitleLarge" />
+        android:text="@string/msg_download_a_dependency"
+        android:textAppearance="?attr/textAppearanceTitleLargeEmphasized" />
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/dependency_input_layout"
-        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="20dp"
         android:layout_marginTop="16dp"
-        android:hint="Enter a dependency"
+        android:hint="@string/msg_enter_a_dependency"
         android:importantForAutofill="noExcludeDescendants"
         app:placeholderText="@string/local_library_manager_dependency_example">
 

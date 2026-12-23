@@ -13,7 +13,7 @@ import android.widget.TextView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import a.a.a.Kw;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.PropertyInputItemBinding;
@@ -88,7 +88,7 @@ public class PropertyIndentItem extends RelativeLayout implements View.OnClickLi
 
     @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             switch (key) {
                 case "property_padding":
                 case "property_margin":
@@ -217,7 +217,7 @@ public class PropertyIndentItem extends RelativeLayout implements View.OnClickLi
         popupBinding.tiTop.setSuffixText("dp");
 
         dialog.setView(view);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             if (popupBinding.chkPtyAll.isChecked()) {
                 if (ti_all.b() && ti_left.b() && ti_right.b() && ti_top.b() && ti_bottom.b()) {
                     int left = Integer.parseInt(Helper.getText(popupBinding.etLeft));
@@ -242,7 +242,7 @@ public class PropertyIndentItem extends RelativeLayout implements View.OnClickLi
                 }
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 }

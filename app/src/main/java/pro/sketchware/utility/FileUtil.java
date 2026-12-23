@@ -1,5 +1,9 @@
 package pro.sketchware.utility;
 
+import a.a.a.DB;
+import a.a.a.wq;
+import com.besome.sketch.help.StorageConstants;
+
 import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -51,11 +55,18 @@ import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 @SuppressWarnings("unused")
 public class FileUtil {
+    /**
+     * Set while a project build is running. The storage sweep checks it before each
+     * deletion so a build in flight is never left with files it just generated.
+     */
+    public static volatile boolean buildInFlight;
+
     public static long getFileSize(File file) {
         if (file == null || !file.exists()) {
             return 0;
@@ -109,8 +120,43 @@ public class FileUtil {
         }
     }
 
-    public static boolean renameFile(String str, String str2) {
-        return new File(str).renameTo(new File(str2));
+    public static boolean renameFile(String oldPath, String newPath) {
+        File oldFile = new File(oldPath);
+        File newFile = new File(newPath);
+
+        // Problem: On case-insensitive file systems (FAT32, exFAT, some Android
+        // internal storage configurations), renaming "abc.java" to "Abc.java"
+        // via renameTo() returns true but does NOT actually change the name.
+        // The OS treats both names as identical, so it sees no change to perform
+        // and silently succeeds without doing anything.
+        //
+        // Solution: Detect this specific scenario (same path, only case differs)
+        // and perform a two-step rename through a temporary name. Since the
+        // temporary name is completely different from both the old and new names,
+        // the file system is forced to actually perform the rename operation.
+        //
+        // Note: This two-step approach uses renameTo() internally, which only
+        // modifies the directory entry — it does NOT copy file data. Therefore
+        // it is fast even for large files and will not cause ANR or storage
+        // exhaustion. We only apply this special handling when the case differs,
+        // so all other renames keep the original (single-step) behavior.
+        if (oldFile.getAbsolutePath().equalsIgnoreCase(newFile.getAbsolutePath())) {
+            // Step 1: Rename to a temporary, distinct name so the file system
+            // cannot consider it a no-op due to case-insensitive comparison.
+            File tempFile = new File(newFile.getParent(), newFile.getName() + ".tmp_rename");
+            if (!oldFile.renameTo(tempFile)) {
+                return false; // Temporary rename failed — abort and report failure
+            }
+
+            // Step 2: Rename the temporary file to the actual target name.
+            // If this fails, the file is left with the temp name, which is
+            // undesirable but still recoverable (the file itself is not lost).
+            return tempFile.renameTo(newFile);
+        }
+
+        // Normal rename: old and new paths differ in more than just case,
+        // so a single renameTo() call works correctly on all file systems.
+        return oldFile.renameTo(newFile);
     }
 
     /**
@@ -146,6 +192,8 @@ public class FileUtil {
     }
 
     public static void createNewFileIfNotPresent(String path) {
+        if (path == null || path.isEmpty()) return;
+
         int lastSep = path.lastIndexOf(File.separator);
         if (lastSep > 0) {
             String dirPath = path.substring(0, lastSep);
@@ -180,16 +228,23 @@ public class FileUtil {
     }
 
     public static String readFileIfExist(String path) {
+        if (path == null || path.isEmpty()) {
+            return "";
+        }
+        File file = new File(path);
+        if (!file.exists() || !file.isFile() || file.length() == 0) {
+            return "";
+        }
         StringBuilder sb = new StringBuilder();
-        try (FileReader fr = new FileReader(path)) {
+        try (FileReader fr = new FileReader(file)) {
             char[] buff = new char[1024];
             int length;
 
             while ((length = fr.read(buff)) > 0) {
-                sb.append(new String(buff, 0, length));
+                sb.append(buff, 0, length);
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            Log.e("FileUtil", "Failed to read file: " + path, e);
         }
 
         return sb.toString();
@@ -212,7 +267,7 @@ public class FileUtil {
 
         try (FileInputStream fis = new FileInputStream(sourcePath);
              FileOutputStream fos = new FileOutputStream(destPath, false)) {
-            byte[] buffer = new byte[1024];
+            byte[] buffer = new byte[32768];
             int length;
 
             while ((length = fis.read(buffer)) > 0) {
@@ -220,6 +275,28 @@ public class FileUtil {
             }
         } catch (IOException e) {
             e.printStackTrace();
+        }
+    }
+
+    public static boolean copyFileChecked(String sourcePath, String destPath) {
+        File source = new File(sourcePath);
+        if (!source.isFile()) {
+            return false;
+        }
+
+        try (FileInputStream fis = new FileInputStream(source);
+             FileOutputStream fos = new FileOutputStream(new File(destPath), false)) {
+            byte[] buffer = new byte[32768];
+            int length;
+
+            while ((length = fis.read(buffer)) > 0) {
+                fos.write(buffer, 0, length);
+            }
+            return true;
+        } catch (IOException e) {
+            new File(destPath).delete();
+            e.printStackTrace();
+            return false;
         }
     }
 
@@ -236,7 +313,7 @@ public class FileUtil {
             if (parentFile == null || parentFile.exists() || parentFile.mkdirs()) {
                 try (FileInputStream fileInputStream = new FileInputStream(source);
                      FileOutputStream fileOutputStream = new FileOutputStream(copyInto)) {
-                    byte[] bArr = new byte[2048];
+                    byte[] bArr = new byte[32768];
                     while (true) {
                         int read = fileInputStream.read(bArr);
                         if (read <= 0) {
@@ -265,7 +342,7 @@ public class FileUtil {
 
     public static void extractFileFromZip(InputStream inputStream, File file) throws IOException {
         try (OutputStream outputStream = new FileOutputStream(file)) {
-            byte[] bArr = new byte[1024];
+            byte[] bArr = new byte[8192];
             while (true) {
                 int read = inputStream.read(bArr);
                 if (read > 0) {
@@ -279,7 +356,11 @@ public class FileUtil {
 
     public static void moveFile(String sourcePath, String destPath) {
         copyFile(sourcePath, destPath);
-        deleteFile(sourcePath);
+        // Only remove the source if the copy actually succeeded - copyFile
+        // swallows I/O errors, and unconditionally deleting here destroys data.
+        if (isExistFile(destPath)) {
+            deleteFile(sourcePath);
+        }
     }
 
     public static void deleteFile(String path) {
@@ -313,17 +394,193 @@ public class FileUtil {
         }
     }
 
+    public static long getMyScTempSize() {
+        File myscRoot = new File(wq.getAbsolutePathOf(wq.b));
+        File listDir = new File(wq.getAbsolutePathOf(wq.c));
+        File[] children = myscRoot.listFiles();
+        if (children == null) {
+            return 0;
+        }
+        long size = 0;
+        for (File child : children) {
+            if (!listDir.equals(child)) {
+                size += getFileSize(child);
+            }
+        }
+        return size;
+    }
+
+    public static void cleanAllMyScFiles() {
+        File myscRoot = new File(wq.getAbsolutePathOf(wq.b));
+        File listDir = new File(wq.getAbsolutePathOf(wq.c));
+        File[] children = myscRoot.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (listDir.equals(child)) {
+                continue;
+            }
+            deleteFile(child.getAbsolutePath());
+        }
+    }
+
+    public static void cleanMyScKeepApk(String scId, String apkPath) {
+        File myscDir = new File(wq.d(scId));
+        File[] children = myscDir.listFiles();
+        if (children == null) {
+            Log.e("FileUtil", "mysc dir missing: " + myscDir.getAbsolutePath());
+            return;
+        }
+        for (File child : children) {
+            deleteChildKeepFile(child, apkPath);
+        }
+    }
+
+    private static boolean deleteChildKeepFile(File child, String keepPath) {
+        if (child.getAbsolutePath().equals(keepPath)) {
+            return true;
+        }
+        if (child.isDirectory()) {
+            boolean containsKept = false;
+            File[] subFiles = child.listFiles();
+            if (subFiles != null) {
+                for (File subFile : subFiles) {
+                    if (deleteChildKeepFile(subFile, keepPath)) {
+                        containsKept = true;
+                    }
+                }
+            }
+            if (!containsKept && !child.delete()) {
+                Log.e("FileUtil", "Failed to delete directory: " + child.getAbsolutePath());
+            }
+            return containsKept;
+        }
+        if (!child.delete()) {
+            Log.e("FileUtil", "Failed to delete file: " + child.getAbsolutePath());
+        }
+        return false;
+    }
+
+    public static void deleteOldMyScFolders(long cutoffMillis) {
+        File myscRoot = new File(wq.getAbsolutePathOf(wq.b));
+        File listDir = new File(wq.getAbsolutePathOf(wq.c));
+        File[] children = myscRoot.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (listDir.equals(child) || child.lastModified() >= cutoffMillis) {
+                continue;
+            }
+            if (buildInFlight || (child.isDirectory() && containsNewerFile(child, cutoffMillis))) {
+                continue;
+            }
+            deleteFile(child.getAbsolutePath());
+        }
+    }
+
+    /**
+     * Deletes every entry of the app cache, including the extracted aapt2 binary,
+     * which is re-extracted on the next build.
+     */
+    public static void deleteAllCacheFiles(File cacheDir) {
+        if (cacheDir == null) {
+            return;
+        }
+        File[] children = cacheDir.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            deleteFile(child.getAbsolutePath());
+        }
+    }
+
+    public static void deleteOldCacheFiles(File cacheDir, long cutoffMillis) {
+        if (cacheDir == null) {
+            return;
+        }
+        File[] children = cacheDir.listFiles();
+        if (children == null) {
+            return;
+        }
+        File aapt2 = new File(cacheDir, "aapt2");
+        for (File child : children) {
+            if (aapt2.equals(child)) {
+                continue;
+            }
+            if (child.lastModified() >= cutoffMillis) {
+                continue;
+            }
+            if (child.isDirectory() && containsNewerFile(child, cutoffMillis)) {
+                continue;
+            }
+            deleteFile(child.getAbsolutePath());
+        }
+    }
+
+    private static boolean containsNewerFile(File dir, long cutoffMillis) {
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return false;
+        }
+        for (File file : files) {
+            if (file.isDirectory()) {
+                if (containsNewerFile(file, cutoffMillis)) {
+                    return true;
+                }
+            } else if (file.lastModified() >= cutoffMillis) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Deletes Sketchware build files and app cache entries older than the auto delete period set in settings.
+     * Runs at most once per day; the last run time is stored in the storage preferences.
+     */
+    public static void cleanOldStorageFiles(Context context) {
+        DB storagePrefs = new DB(context, StorageConstants.NAME);
+        if (!storagePrefs.c(StorageConstants.AUTO_DELETE_ENABLED)) {
+            return;
+        }
+        int days = storagePrefs.d(StorageConstants.AUTO_DELETE_AFTER_DAYS);
+        if (days == 0) {
+            days = StorageConstants.DEFAULT_DAYS;
+        }
+        if (days <= 0) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - storagePrefs.e(StorageConstants.LAST_SWEEP_TIME) < TimeUnit.DAYS.toMillis(1)) {
+            return;
+        }
+        long cutoff = now - TimeUnit.DAYS.toMillis(days);
+        deleteOldMyScFolders(cutoff);
+        deleteOldCacheFiles(context.getCacheDir(), cutoff);
+        storagePrefs.b.putLong(StorageConstants.LAST_SWEEP_TIME, now).apply();
+    }
+
     public static boolean isExistFile(String path) {
+        if (path == null || path.isEmpty()) {
+            return false;
+        }
         return new File(path).exists();
     }
 
     public static void makeDir(String path) {
-        if (!isExistFile(path)) {
-            try {
-                new File(path).mkdirs();
-            } catch (SecurityException e) {
-                Log.e("FileUtil", "Error creating directory: " + path, e);
+        if (path == null || path.isEmpty()) {
+            return;
+        }
+        try {
+            File dir = new File(path);
+            if (!dir.exists()) {
+                dir.mkdirs();
             }
+        } catch (SecurityException e) {
+            Log.e("FileUtil", "Error creating directory: " + path, e);
         }
     }
 
@@ -435,8 +692,15 @@ public class FileUtil {
                     }
                 }
 
-                Uri contentUri = ContentUris
-                        .withAppendedId(Uri.parse("content://downloads/public_downloads"), Long.parseLong(id));
+                Uri contentUri;
+                try {
+                    contentUri = ContentUris
+                            .withAppendedId(Uri.parse("content://downloads/public_downloads"), Long.parseLong(id));
+                } catch (NumberFormatException e) {
+                    // Non-numeric download doc ids (modern DownloadManager) can't be
+                    // resolved through the legacy public_downloads table.
+                    return path;
+                }
 
                 path = getDataColumn(context, contentUri, null, null);
             } else if (isMediaDocument(uri)) {
@@ -513,6 +777,8 @@ public class FileUtil {
     }
 
     private static void saveBitmap(Bitmap bitmap, String destPath) {
+        if (bitmap == null) return;
+
         FileUtil.createNewFileIfNotPresent(destPath);
 
         try (FileOutputStream out = new FileOutputStream(destPath)) {
@@ -525,14 +791,19 @@ public class FileUtil {
     public static Bitmap getScaledBitmap(String str, int i) {
         int i2;
         Bitmap decodeFile = BitmapFactory.decodeFile(str);
+        if (decodeFile == null) {
+            // Corrupt or oversized file - callers pass the result straight to
+            // saveBitmap, which would NPE on a null bitmap.
+            return null;
+        }
         int width = decodeFile.getWidth();
         int height = decodeFile.getHeight();
         if (width > height) {
-            int i3 = i / width * height;
+            int i3 = Math.max(1, (int) ((long) i * height / width));
             i2 = i;
             i = i3;
         } else {
-            i2 = width * i / height;
+            i2 = Math.max(1, (int) ((long) width * i / height));
         }
         return Bitmap.createScaledBitmap(decodeFile, i2, i, true);
     }
@@ -571,7 +842,9 @@ public class FileUtil {
 
     public static void resizeBitmapFileToSquare(String fromPath, String destPath, int max) {
         if (isExistFile(fromPath)) {
-            saveBitmap(Bitmap.createScaledBitmap(BitmapFactory.decodeFile(fromPath), max, max, true), destPath);
+            Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
+            if (decodeFile == null) return;
+            saveBitmap(Bitmap.createScaledBitmap(decodeFile, max, max, true), destPath);
         }
     }
 
@@ -579,6 +852,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
+        if (decodeFile == null) return;
         Bitmap createBitmap = Bitmap.createBitmap(decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(createBitmap);
         Paint paint = new Paint();
@@ -596,6 +870,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
+        if (decodeFile == null) return;
         Bitmap createBitmap = Bitmap.createBitmap(decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(createBitmap);
         Paint paint = new Paint();
@@ -614,6 +889,7 @@ public class FileUtil {
     public static void cropBitmapFileFromCenter(String fromPath, String destPath, int w, int h) {
         if (!isExistFile(fromPath)) return;
         Bitmap src = BitmapFactory.decodeFile(fromPath);
+        if (src == null) return;
 
         int width = src.getWidth();
         int height = src.getHeight();
@@ -647,6 +923,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
+        if (decodeFile == null) return;
         Matrix matrix = new Matrix();
         matrix.postRotate(angle);
         saveBitmap(Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth(), decodeFile.getHeight(), matrix, true), destPath);
@@ -656,6 +933,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
+        if (decodeFile == null) return;
         Matrix matrix = new Matrix();
         matrix.postScale(x, y);
         saveBitmap(Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth(), decodeFile.getHeight(), matrix, true), destPath);
@@ -665,6 +943,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
+        if (decodeFile == null) return;
         Matrix matrix = new Matrix();
         matrix.postSkew(x, y);
         saveBitmap(Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth(), decodeFile.getHeight(), matrix, true), destPath);
@@ -674,10 +953,13 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
-        Bitmap createBitmap = Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth() - 1, decodeFile.getHeight() - 1);
+        if (decodeFile == null) return;
+        // Draw the SOURCE bitmap with the color filter applied - drawing the
+        // destination onto itself (the old code) applied the filter to a blank image.
+        Bitmap createBitmap = Bitmap.createBitmap(decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
         Paint paint = new Paint();
         paint.setColorFilter(new LightingColorFilter(color, 1));
-        new Canvas(createBitmap).drawBitmap(createBitmap, 0.0f, 0.0f, paint);
+        new Canvas(createBitmap).drawBitmap(decodeFile, 0.0f, 0.0f, paint);
         saveBitmap(createBitmap, destPath);
     }
 
@@ -685,6 +967,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap src = BitmapFactory.decodeFile(fromPath);
+        if (src == null) return;
         ColorMatrix cm = new ColorMatrix(new float[]
                 {
                         1, 0, 0, 0, brightness,
@@ -693,7 +976,8 @@ public class FileUtil {
                         0, 0, 0, 1, 0
                 });
 
-        Bitmap bitmap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), src.getConfig());
+        Bitmap.Config config = src.getConfig() != null ? src.getConfig() : Bitmap.Config.ARGB_8888;
+        Bitmap bitmap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), config);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint();
         paint.setColorFilter(new ColorMatrixColorFilter(cm));
@@ -705,6 +989,7 @@ public class FileUtil {
         if (!isExistFile(fromPath)) return;
 
         Bitmap src = BitmapFactory.decodeFile(fromPath);
+        if (src == null) return;
         ColorMatrix cm = new ColorMatrix(new float[]
                 {
                         contrast, 0, 0, 0, 0,
@@ -713,7 +998,8 @@ public class FileUtil {
                         0, 0, 0, 1, 0
                 });
 
-        Bitmap bitmap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), src.getConfig());
+        Bitmap.Config config = src.getConfig() != null ? src.getConfig() : Bitmap.Config.ARGB_8888;
+        Bitmap bitmap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), config);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint();
         paint.setColorFilter(new ColorMatrixColorFilter(cm));
@@ -746,20 +1032,16 @@ public class FileUtil {
     }
 
     public static byte[] readFromInputStream(InputStream stream) {
-        int available;
-
-        try {
-            available = stream.available();
-        } catch (IOException e) {
-            available = 0;
-        }
-
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        byte[] buffer = new byte[available];
+        // Fixed-size buffer: available() can be 0 (network streams, ZipInputStream
+        // entries), and read(byte[0]) returns 0 forever - an infinite loop.
+        byte[] buffer = new byte[32768];
 
         try {
             for (int len = stream.read(buffer); len != -1; len = stream.read(buffer)) {
-                outputStream.write(buffer, 0, len);
+                if (len > 0) {
+                    outputStream.write(buffer, 0, len);
+                }
             }
         } catch (IOException e) {
             return new byte[0];
@@ -795,6 +1077,14 @@ public class FileUtil {
         ZipEntry entry = input.getNextEntry();
         while (entry != null) {
             String entryPathExtracted = new File(outPath, entry.getName()).getAbsolutePath();
+
+            // Zip-slip guard: reject entries whose resolved path escapes the
+            // output directory (a crafted "../" entry would write anywhere).
+            if (!entryPathExtracted.startsWith(outDir.getAbsolutePath() + File.separator)) {
+                input.closeEntry();
+                entry = input.getNextEntry();
+                continue;
+            }
 
             if (!entry.isDirectory()) {
                 new File(entryPathExtracted).getParentFile().mkdirs();

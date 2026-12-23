@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 
+import androidx.activity.OnBackPressedCallback;
+
 import com.besome.sketch.beans.ProjectLibraryBean;
 import com.besome.sketch.editor.manage.library.material3.Material3LibraryManager;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
@@ -22,7 +24,7 @@ public class ManageCompatActivity extends BaseAppCompatActivity implements View.
     private void showWarningDialog(String value) {
         new MaterialAlertDialogBuilder(this)
                 .setIcon(R.drawable.ic_mtrl_warning)
-                .setTitle(Helper.getResString(R.string.common_word_warning))
+                .setTitle(R.string.common_word_warning)
                 .setMessage(value)
                 .setPositiveButton(R.string.common_word_ok, (dialog, which) -> dialog.dismiss())
                 .show();
@@ -30,15 +32,15 @@ public class ManageCompatActivity extends BaseAppCompatActivity implements View.
 
     private void configureLibraryDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.common_word_warning));
+        dialog.setTitle(R.string.common_word_warning);
         dialog.setIcon(R.drawable.delete_96);
-        dialog.setMessage(Helper.getResString(R.string.design_library_message_confirm_uncheck_appcompat_and_design));
+        dialog.setMessage(R.string.design_library_message_confirm_uncheck_appcompat_and_design);
         dialog.setCancelable(false);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_delete), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_delete, (v, which) -> {
             binding.libSwitch.setChecked(false);
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), (v, which) -> {
+        dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> {
             binding.libSwitch.setChecked(true);
             v.dismiss();
         });
@@ -47,15 +49,6 @@ public class ManageCompatActivity extends BaseAppCompatActivity implements View.
 
     private void configure() {
         binding.libSwitch.setChecked("Y".equals(compatLibraryBean.useYn));
-    }
-
-    @Override
-    public void onBackPressed() {
-        compatLibraryBean.useYn = binding.libSwitch.isChecked() ? "Y" : "N";
-        Intent intent = new Intent();
-        intent.putExtra("compat", compatLibraryBean);
-        setResult(RESULT_OK, intent);
-        super.onBackPressed();
     }
 
     @Override
@@ -89,7 +82,18 @@ public class ManageCompatActivity extends BaseAppCompatActivity implements View.
         setSupportActionBar(binding.toolbar);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
-        binding.toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        binding.toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                compatLibraryBean.useYn = binding.libSwitch.isChecked() ? "Y" : "N";
+                Intent intent = new Intent();
+                intent.putExtra("compat", compatLibraryBean);
+                setResult(RESULT_OK, intent);
+                finish();
+            }
+        });
 
         compatLibraryBean = getIntent().getParcelableExtra("compat");
         firebaseLibraryBean = getIntent().getParcelableExtra("firebase");

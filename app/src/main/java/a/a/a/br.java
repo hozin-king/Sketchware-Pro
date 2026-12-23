@@ -53,7 +53,7 @@ public class br extends qA implements View.OnClickListener {
 
     @Override
     public void onClick(View v) {
-        if (!mB.a() && v.getId() == binding.fab.getId()) {
+        if (!UiUtils.a() && v.getId() == binding.fab.getId()) {
             AddComponentBottomSheet addComponentBottomSheet = AddComponentBottomSheet.newInstance(sc_id, projectFile, () -> refreshData());
             addComponentBottomSheet.show(getParentFragmentManager(), null);
         }
@@ -69,6 +69,18 @@ public class br extends qA implements View.OnClickListener {
             sc_id = requireActivity().getIntent().getStringExtra("sc_id");
         }
         return binding.getRoot();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        if (binding != null) {
+            binding.componentList.setAdapter(null);
+        }
+        if (adapter != null) {
+            adapter.eventViewHolders.clear();
+        }
+        binding = null;
     }
 
     @Override
@@ -382,7 +394,7 @@ public class br extends qA implements View.OnClickListener {
                     holder.button.getName().setText(event.eventName);
                     holder.button.getIcon().setImageResource(oq.getEventIconResource(event.eventName));
                     holder.button.setClickListener(v -> {
-                        if (!mB.a()) {
+                        if (!UiUtils.a()) {
                             openEvent(event.targetId, event.eventName, event.eventName);
                         }
                     });
@@ -425,7 +437,7 @@ public class br extends qA implements View.OnClickListener {
                     holder.button.getName().setText(eventName);
                     holder.button.getIcon().setImageResource(oq.getEventIconResource(eventName));
                     holder.button.setClickListener(v -> {
-                        if (!mB.a()) {
+                        if (!UiUtils.a()) {
                             var component = components.get(getLayoutPosition());
                             var event = new EventBean(EventBean.EVENT_TYPE_COMPONENT, component.type, component.componentId, eventName);
                             jC.a(sc_id).a(projectFile.getJavaName(), event);

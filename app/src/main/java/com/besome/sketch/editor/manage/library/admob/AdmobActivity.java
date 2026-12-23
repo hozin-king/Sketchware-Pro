@@ -8,15 +8,17 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 
+import androidx.activity.OnBackPressedCallback;
+
 import com.besome.sketch.beans.ProjectLibraryBean;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.Uu;
 import a.a.a.bB;
 import a.a.a.iC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import mod.jbk.editor.manage.library.LibrarySettingsImporter;
 import pro.sketchware.R;
@@ -122,17 +124,6 @@ public class AdmobActivity extends BaseAppCompatActivity implements View.OnClick
     }
 
     @Override
-    public void onBackPressed() {
-        super.onBackPressed();
-        if (stepPosition > 0) {
-            showStep(--stepPosition);
-        } else {
-            setResult(RESULT_CANCELED);
-            finish();
-        }
-    }
-
-    @Override
     public void onClick(View v) {
         int id = v.getId();
 
@@ -143,7 +134,7 @@ public class AdmobActivity extends BaseAppCompatActivity implements View.OnClick
         } else if (id == binding.tvNextbtn.getId()) {
             nextStep();
         } else if (id == binding.tvPrevbtn.getId()) {
-            onBackPressed();
+            getOnBackPressedDispatcher().onBackPressed();
         } else if (id == binding.btnImport.getId()) {
             LibrarySettingsImporter importer = new LibrarySettingsImporter(sc_id, iC::b);
             importer.addOnProjectSelectedListener(settings -> {
@@ -160,7 +151,7 @@ public class AdmobActivity extends BaseAppCompatActivity implements View.OnClick
     }
 
     private void goToConsole() {
-        if (GB.h(this)) {
+        if (DeviceUtils.h(this)) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -208,6 +199,18 @@ public class AdmobActivity extends BaseAppCompatActivity implements View.OnClick
         binding.tvPrevbtn.setText(Helper.getResString(R.string.common_word_prev));
         binding.tvPrevbtn.setOnClickListener(this);
         binding.icon.setImageResource(R.drawable.ic_mtrl_admob);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (stepPosition > 0) {
+                    showStep(--stepPosition);
+                } else {
+                    setResult(RESULT_CANCELED);
+                    finish();
+                }
+            }
+        });
         binding.tvNextbtn.setText(Helper.getResString(R.string.common_word_next));
         binding.tvNextbtn.setOnClickListener(this);
         binding.imgBackbtn.setOnClickListener(Helper.getBackPressedClickListener(this));
@@ -232,7 +235,7 @@ public class AdmobActivity extends BaseAppCompatActivity implements View.OnClick
 
     private void goToDocumentation() {
         if (!step.getDocUrl().isEmpty()) {
-            if (GB.h(this)) {
+            if (DeviceUtils.h(this)) {
                 try {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -254,17 +257,17 @@ public class AdmobActivity extends BaseAppCompatActivity implements View.OnClick
     private void showGoogleChromeNotice() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.chrome_96);
-        dialog.setTitle(Helper.getResString(R.string.title_compatible_chrome_browser));
-        dialog.setMessage(Helper.getResString(R.string.message_compatible_chrome_brower));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setTitle(R.string.title_compatible_chrome_browser);
+        dialog.setMessage(R.string.message_compatible_chrome_brower);
+        dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
+            if (!UiUtils.a()) {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setData(Uri.parse("market://details?id=com.android.chrome"));
                 startActivity(intent);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 }

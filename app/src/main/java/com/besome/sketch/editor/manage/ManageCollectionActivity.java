@@ -17,6 +17,9 @@ import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -30,14 +33,11 @@ import com.besome.sketch.beans.ProjectResourceBean;
 import com.besome.sketch.beans.SelectableBean;
 import com.besome.sketch.beans.ViewBean;
 import com.besome.sketch.beans.WidgetCollectionBean;
-import com.besome.sketch.editor.manage.font.AddFontActivity;
-import com.besome.sketch.editor.manage.font.AddFontCollectionActivity;
-import com.besome.sketch.editor.manage.image.AddImageCollectionActivity;
-import com.besome.sketch.editor.manage.sound.AddSoundCollectionActivity;
+import com.besome.sketch.editor.manage.common.AddResourceActivity;
+import com.besome.sketch.editor.manage.common.ResourceType;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.BitmapImageViewTarget;
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.navigationrail.NavigationRailView;
@@ -55,7 +55,7 @@ import a.a.a.Pp;
 import a.a.a.Qp;
 import a.a.a.Rp;
 import a.a.a.bB;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.wq;
 import mod.hey.studios.util.Helper;
 import mod.jbk.util.AudioMetadata;
@@ -69,9 +69,11 @@ import pro.sketchware.databinding.ManageCollectionWidgetListItemBinding;
 import pro.sketchware.databinding.ManageFontListItemBinding;
 import pro.sketchware.databinding.ManageImageListItemBinding;
 import pro.sketchware.databinding.ManageSoundListItemBinding;
+import pro.sketchware.utility.SvgUtils;
 
 public class ManageCollectionActivity extends BaseAppCompatActivity implements View.OnClickListener {
     public ManageCollectionBinding binding;
+    private SvgUtils svgUtils;
     private static final int REQUEST_CODE_ADD_IMAGE_DIALOG = 267;
     private static final int REQUEST_CODE_SHOW_IMAGE_DETAILS = 268;
     private static final int REQUEST_CODE_ADD_SOUND_DIALOG = 269;
@@ -99,27 +101,50 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
     private FloatingActionButton fab;
     private String sc_id;
 
+    private final ActivityResultLauncher<Intent> imageCollectionLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> loadImages());
+
+    private final ActivityResultLauncher<Intent> soundCollectionLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> loadSounds());
+
+    private final ActivityResultLauncher<Intent> fontCollectionLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> loadFonts());
+
+    private final ActivityResultLauncher<Intent> widgetDetailsLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> loadWidgets());
+
+    private final ActivityResultLauncher<Intent> blockDetailsLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> loadBlocks());
+
+    private final ActivityResultLauncher<Intent> moreBlockDetailsLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> loadMoreBlocks());
+
     private void showAddImageDialog() {
-        Intent intent = new Intent(getApplicationContext(), AddImageCollectionActivity.class);
+        Intent intent = new Intent(getApplicationContext(), AddResourceActivity.class);
+        intent.putExtra(ResourceType.EXTRA_RESOURCE_TYPE, ResourceType.IMAGE.name());
+        intent.putExtra(ResourceType.EXTRA_COLLECTION_MODE, true);
         intent.putParcelableArrayListExtra("images", images);
         intent.putExtra("sc_id", sc_id);
-        startActivityForResult(intent, REQUEST_CODE_ADD_IMAGE_DIALOG);
+        imageCollectionLauncher.launch(intent);
     }
 
     private void showAddSoundDialog() {
         collectionAdapter.stopPlayback();
-        Intent intent = new Intent(getApplicationContext(), AddSoundCollectionActivity.class);
+        Intent intent = new Intent(getApplicationContext(), AddResourceActivity.class);
+        intent.putExtra(ResourceType.EXTRA_RESOURCE_TYPE, ResourceType.SOUND.name());
+        intent.putExtra(ResourceType.EXTRA_COLLECTION_MODE, true);
         intent.putParcelableArrayListExtra("sounds", sounds);
         intent.putExtra("sc_id", sc_id);
-        startActivityForResult(intent, REQUEST_CODE_ADD_SOUND_DIALOG);
+        soundCollectionLauncher.launch(intent);
     }
 
     private void showAddFontDialog() {
-        Intent intent = new Intent(getApplicationContext(), AddFontActivity.class);
-        intent.putParcelableArrayListExtra("font_names", fonts);
+        Intent intent = new Intent(getApplicationContext(), AddResourceActivity.class);
+        intent.putExtra(ResourceType.EXTRA_RESOURCE_TYPE, ResourceType.FONT.name());
+        intent.putExtra(ResourceType.EXTRA_COLLECTION_MODE, true);
+        intent.putParcelableArrayListExtra("fonts", fonts);
         intent.putExtra("sc_id", sc_id);
-        intent.putExtra("add_to_collection", true);
-        startActivityForResult(intent, REQUEST_CODE_ADD_FONT_DIALOG);
+        fontCollectionLauncher.launch(intent);
     }
 
     private int getBlockIcon(BlockBean block) {
@@ -163,30 +188,36 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
 
     private void openImageDetails(int position) {
         ProjectResourceBean editTarget = images.get(position);
-        Intent intent = new Intent(getApplicationContext(), AddImageCollectionActivity.class);
+        Intent intent = new Intent(getApplicationContext(), AddResourceActivity.class);
+        intent.putExtra(ResourceType.EXTRA_RESOURCE_TYPE, ResourceType.IMAGE.name());
+        intent.putExtra(ResourceType.EXTRA_COLLECTION_MODE, true);
         intent.putParcelableArrayListExtra("images", images);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("edit_target", editTarget);
-        startActivityForResult(intent, REQUEST_CODE_SHOW_IMAGE_DETAILS);
+        imageCollectionLauncher.launch(intent);
     }
 
     private void openSoundDetails(int position) {
         ProjectResourceBean editTarget = sounds.get(position);
         collectionAdapter.stopPlayback();
-        Intent intent = new Intent(getApplicationContext(), AddSoundCollectionActivity.class);
+        Intent intent = new Intent(getApplicationContext(), AddResourceActivity.class);
+        intent.putExtra(ResourceType.EXTRA_RESOURCE_TYPE, ResourceType.SOUND.name());
+        intent.putExtra(ResourceType.EXTRA_COLLECTION_MODE, true);
         intent.putParcelableArrayListExtra("sounds", sounds);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("edit_target", editTarget);
-        startActivityForResult(intent, REQUEST_CODE_SHOW_SOUND_DETAILS);
+        soundCollectionLauncher.launch(intent);
     }
 
     private void openFontDetails(int position) {
         ProjectResourceBean editTarget = fonts.get(position);
-        Intent intent = new Intent(getApplicationContext(), AddFontCollectionActivity.class);
+        Intent intent = new Intent(getApplicationContext(), AddResourceActivity.class);
+        intent.putExtra(ResourceType.EXTRA_RESOURCE_TYPE, ResourceType.FONT.name());
+        intent.putExtra(ResourceType.EXTRA_COLLECTION_MODE, true);
         intent.putParcelableArrayListExtra("fonts", fonts);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("edit_target", editTarget);
-        startActivityForResult(intent, REQUEST_CODE_SHOW_FONT_DETAILS);
+        fontCollectionLauncher.launch(intent);
     }
 
     private void openWidgetDetails(int position) {
@@ -194,21 +225,21 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
         Intent intent = new Intent(getApplicationContext(), ShowWidgetCollectionActivity.class);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("widget_name", widgetName);
-        startActivityForResult(intent, REQUEST_CODE_SHOW_WIDGET_DETAILS);
+        widgetDetailsLauncher.launch(intent);
     }
 
     private void openBlockDetails(int position) {
         String blockName = Mp.h().g().get(position);
         Intent intent = new Intent(getApplicationContext(), ShowBlockCollectionActivity.class);
         intent.putExtra("block_name", blockName);
-        startActivityForResult(intent, REQUEST_CODE_SHOW_BLOCK_DETAILS);
+        blockDetailsLauncher.launch(intent);
     }
 
     private void openMoreBlockDetails(int position) {
         String blockName = Pp.h().g().get(position);
         Intent intent = new Intent(getApplicationContext(), ShowMoreBlockCollectionActivity.class);
         intent.putExtra("block_name", blockName);
-        startActivityForResult(intent, REQUEST_CODE_SHOW_MORE_BLOCK_DETAILS);
+        moreBlockDetailsLauncher.launch(intent);
     }
 
     private int getSelectedIndex(int id) {
@@ -229,7 +260,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
     }
 
     private void setSelectedIndex(int item) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             if (item != -1 && item != currentItemId) {
                 if (currentItemId == 1) {
                     collectionAdapter.stopPlayback();
@@ -357,12 +388,12 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
         Toolbar toolbar = binding.toolbar.toolbar;
         setSupportActionBar(toolbar);
         binding.toolbar.layoutMainLogo.setVisibility(View.GONE);
-        Objects.requireNonNull(getSupportActionBar()).setTitle(Helper.getResString(R.string.design_actionbar_title_manager_collection));
+        Objects.requireNonNull(getSupportActionBar()).setTitle(R.string.design_drawer_menu_title_collection);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
-                onBackPressed();
+            if (!UiUtils.a()) {
+                getOnBackPressedDispatcher().onBackPressed();
             }
         });
 
@@ -388,34 +419,20 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
             setSelectedIndex(getSelectedIndex(item.getItemId()));
             return true;
         });
-    }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        switch (requestCode) {
-            case REQUEST_CODE_ADD_IMAGE_DIALOG, REQUEST_CODE_SHOW_IMAGE_DETAILS -> loadImages();
-            case REQUEST_CODE_ADD_SOUND_DIALOG, REQUEST_CODE_SHOW_SOUND_DETAILS -> loadSounds();
-            case REQUEST_CODE_ADD_FONT_DIALOG, REQUEST_CODE_SHOW_FONT_DETAILS -> loadFonts();
-            case REQUEST_CODE_SHOW_WIDGET_DETAILS -> loadWidgets();
-            case REQUEST_CODE_SHOW_BLOCK_DETAILS -> loadBlocks();
-            case REQUEST_CODE_SHOW_MORE_BLOCK_DETAILS -> loadMoreBlocks();
-        }
-
-        super.onActivityResult(requestCode, resultCode, data);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (selectingToBeDeletedItems) {
-            changeDeletingItemsState(false);
-        } else {
-            if (hasDeletedWidget) {
-                setResult(RESULT_OK);
-                finish();
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (selectingToBeDeletedItems) {
+                    changeDeletingItemsState(false);
+                } else {
+                    if (hasDeletedWidget) {
+                        setResult(RESULT_OK);
+                    }
+                    finish();
+                }
             }
-
-            super.onBackPressed();
-        }
+        });
     }
 
     @Override
@@ -446,6 +463,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
         super.onCreate(savedInstanceState);
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         binding = ManageCollectionBinding.inflate(getLayoutInflater());
@@ -488,6 +506,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         if (collectionAdapter != null) {
@@ -672,12 +691,26 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
                 holder.delete.setImageResource(R.drawable.ic_trashcan_white_48dp);
             }
 
-            Glide.with(getApplicationContext())
-                    .asBitmap()
-                    .load(wq.a() + File.separator + "image" + File.separator + "data" + File.separator + bean.resFullName)
-                    .centerCrop()
-                    .error(R.drawable.ic_remove_grey600_24dp)
-                    .into(new BitmapImageViewTarget(holder.image).getView());
+            String dataPath = wq.a() + File.separator + "image" + File.separator + "data" + File.separator + bean.resFullName;
+            if (bean.isSvg()) {
+                // Vector collection items need the Coil/SvgDecoder loader.
+                holder.image.setImageDrawable(null);
+                if (new File(dataPath).exists()) {
+                    if (svgUtils == null) {
+                        svgUtils = new SvgUtils(getApplicationContext());
+                    }
+                    svgUtils.loadImage(holder.image, dataPath);
+                } else {
+                    holder.image.setImageResource(R.drawable.ic_remove_grey600_24dp);
+                }
+            } else {
+                Glide.with(getApplicationContext())
+                        .asBitmap()
+                        .load(dataPath)
+                        .centerCrop()
+                        .error(R.drawable.ic_remove_grey600_24dp)
+                        .into(new BitmapImageViewTarget(holder.image).getView());
+            }
 
             holder.name.setText(bean.resName);
             holder.checkBox.setChecked(bean.isSelected);
@@ -1058,7 +1091,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity implements V
                 deleteContainer = binding.deleteImgContainer;
                 checkBox.setVisibility(View.GONE);
                 play.setOnClickListener(v -> {
-                    if (selectingToBeDeletedItems) {
+                    if (!selectingToBeDeletedItems) {
                         soundPlayer.onPlayPressed(getLayoutPosition());
                     }
                 });

@@ -12,9 +12,9 @@ import com.besome.sketch.lib.ui.PropertyOneLineItem;
 import com.besome.sketch.lib.ui.PropertyTwoLineItem;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.bB;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.wB;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
@@ -79,15 +79,15 @@ public class ProgramInfoActivity extends BaseAppCompatActivity {
 
     private void resetDialog(View view) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.program_information_reset_system_title));
+        dialog.setTitle(R.string.common_word_reset);
         dialog.setIcon(R.drawable.rollback_96);
         View rootView = wB.a(this, R.layout.all_init_popup);
         RadioGroup radioGroup = rootView.findViewById(R.id.rg_type);
         ((RadioButton) rootView.findViewById(R.id.rb_all)).setText(Helper.getResString(R.string.program_information_reset_system_title_all_settings_data));
         ((RadioButton) rootView.findViewById(R.id.rb_only_config)).setText(Helper.getResString(R.string.program_information_reset_system_title_all_settings));
         dialog.setView(rootView);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_yes), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setPositiveButton(R.string.common_word_yes, (v, which) -> {
+            if (!UiUtils.a()) {
                 int buttonId = radioGroup.getCheckedRadioButtonId();
                 boolean resetOnlySettings = buttonId != R.id.rb_all;
                 v.dismiss();
@@ -95,19 +95,19 @@ public class ProgramInfoActivity extends BaseAppCompatActivity {
                 finish();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
     private void handleItem(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             int key;
             if (v instanceof PropertyOneLineItem) {
                 key = ((PropertyOneLineItem) v).getKey();
                 switch (key) {
                     case ITEM_SYSTEM_INFORMATION -> toSystemInfoActivity();
                     case ITEM_OPEN_SOURCE_LICENSES -> {
-                        if (!GB.h(getApplicationContext())) {
+                        if (!DeviceUtils.h(getApplicationContext())) {
                             bB.a(getApplicationContext(), Helper.getResString(R.string.common_message_check_network), bB.TOAST_NORMAL).show();
                         } else {
                             toLicenseActivity();
@@ -138,7 +138,7 @@ public class ProgramInfoActivity extends BaseAppCompatActivity {
         setContentView(binding.getRoot());
 
         binding.toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
-        binding.appVersion.setText(GB.e(getApplicationContext()));
+        binding.appVersion.setText(DeviceUtils.e(getApplicationContext()));
         binding.btnReset.setOnClickListener(this::resetDialog);
         binding.btnUpgrade.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(Helper.getResString(R.string.link_github_release)));

@@ -6,8 +6,8 @@ import android.util.Pair;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.LinearLayout;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
 
@@ -16,9 +16,10 @@ import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.databinding.MakeBlockBinding;
 
 public class MakeBlockActivity extends BaseAppCompatActivity {
 
@@ -28,28 +29,18 @@ public class MakeBlockActivity extends BaseAppCompatActivity {
 
     private void goBackDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.logic_editor_more_block_dialog_message_confirm_goback));
+        dialog.setTitle(R.string.common_message_confirm);
         dialog.setIcon(R.drawable.exit_96);
-        dialog.setMessage(Helper.getResString(R.string.logic_editor_more_block_dialog_description_goback));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_goback), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setMessage(R.string.logic_editor_more_block_dialog_description_goback);
+        dialog.setPositiveButton(R.string.common_word_goback, (v, which) -> {
+            if (!UiUtils.a()) {
                 v.dismiss();
                 finish();
             }
 
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (makeBlock.a()) {
-            super.onBackPressed();
-        } else {
-            goBackDialog();
-        }
-
     }
 
     @Override
@@ -57,9 +48,11 @@ public class MakeBlockActivity extends BaseAppCompatActivity {
         super.onCreate(savedInstanceState);
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
-        setContentView(R.layout.make_block);
+        MakeBlockBinding binding = MakeBlockBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
         if (savedInstanceState == null) {
             sc_id = getIntent().getStringExtra("sc_id");
             project = getIntent().getParcelableExtra("project_file");
@@ -68,23 +61,32 @@ public class MakeBlockActivity extends BaseAppCompatActivity {
             project = savedInstanceState.getParcelable("project_file");
         }
 
-        Toolbar toolbar = findViewById(R.id.toolbar);
+        Toolbar toolbar = binding.toolbar.toolbar;
         setSupportActionBar(toolbar);
-        findViewById(R.id.layout_main_logo).setVisibility(View.GONE);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.logic_editor_more_block_actionbar_title_create_more_block));
+        binding.toolbar.layoutMainLogo.setVisibility(View.GONE);
+        getSupportActionBar().setTitle(R.string.logic_editor_more_block_actionbar_title_create_more_block);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (makeBlock.a()) {
+                    finish();
+                } else {
+                    goBackDialog();
+                }
+            }
+        });
         makeBlock = new MoreBlockBuilderView(this);
         makeBlock.setFuncNameValidator(jC.a(sc_id).a(project));
-        LinearLayout makeBlock = findViewById(R.id.makeblock_view);
-        makeBlock.addView(this.makeBlock);
+        binding.makeblockView.addView(this.makeBlock);
     }
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.moreblock_menu, menu);
-        menu.findItem(R.id.moreblock_create).setTitle(Helper.getResString(R.string.common_word_create));
+        menu.findItem(R.id.moreblock_create).setTitle(R.string.common_word_create);
         return true;
     }
 
@@ -112,6 +114,7 @@ public class MakeBlockActivity extends BaseAppCompatActivity {
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 

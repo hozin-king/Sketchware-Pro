@@ -21,12 +21,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.SB;
 import a.a.a.ZB;
 import a.a.a.bB;
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.uq;
 import mod.hey.studios.util.Helper;
 import mod.hilal.saif.components.ComponentsHandler;
@@ -90,7 +90,7 @@ public class InnerAddComponentBottomSheet extends BottomSheetDialogFragment {
                 break;
 
             case ComponentBean.COMPONENT_TYPE_GYROSCOPE:
-                if (!GB.b(getContext(), Sensor.TYPE_GYROSCOPE)) {
+                if (!DeviceUtils.b(getContext(), Sensor.TYPE_GYROSCOPE)) {
                     binding.cardWarning.setVisibility(View.VISIBLE);
                     binding.warning.setText(Helper.getResString(R.string.message_device_not_support));
                 }
@@ -124,7 +124,7 @@ public class InnerAddComponentBottomSheet extends BottomSheetDialogFragment {
         componentMimeTypeValidator = new SB(getContext(), binding.tiInputFilePicker, 1, 50);
 
         binding.btnReadDocs.setOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 String componentDocsUrlByTypeName = ComponentBean.getComponentDocsUrlByTypeName(componentBean.type);
                 if (componentDocsUrlByTypeName.isEmpty()) {
                     bB.a(getContext(), Helper.getResString(R.string.component_add_message_docs_updated_soon), bB.TOAST_NORMAL).show();
@@ -150,8 +150,10 @@ public class InnerAddComponentBottomSheet extends BottomSheetDialogFragment {
             protected void onDebouncedClick(View v) {
                 if (checks() && getContext() != null) {
                     bB.a(requireContext(), Helper.getResString(R.string.component_message_component_block_added), bB.TOAST_WARNING).show();
-                    mB.a(requireContext(), binding.edInput);
-                    onSaveClickListener.onSaveClick(InnerAddComponentBottomSheet.this);
+                    UiUtils.a(requireContext(), binding.edInput);
+                    if (onSaveClickListener != null) {
+                        onSaveClickListener.onSaveClick(InnerAddComponentBottomSheet.this);
+                    }
                 }
             }
         });
@@ -240,7 +242,7 @@ public class InnerAddComponentBottomSheet extends BottomSheetDialogFragment {
             case ComponentBean.COMPONENT_TYPE_INTERSTITIAL_AD:
             case ComponentBean.COMPONENT_TYPE_REWARDED_VIDEO_AD:
                 if (jC.c(scId).b().useYn.equals(ProjectLibraryBean.LIB_USE_N)) {
-                    bB.b(getContext(), Helper.getResString(R.string.design_library_admob_component_setup_first), bB.TOAST_WARNING).show();
+                    bB.b(getContext(), Helper.getResString(R.string.design_library_guide_setup_first), bB.TOAST_WARNING).show();
                     return false;
                 }
                 jC.a(scId).a(projectFileBean.getJavaName(), componentType, componentId);
@@ -266,17 +268,17 @@ public class InnerAddComponentBottomSheet extends BottomSheetDialogFragment {
     public void showInstallBrowserDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(getContext());
         dialog.setIcon(R.drawable.chrome_96);
-        dialog.setTitle(Helper.getResString(R.string.title_compatible_chrome_browser));
-        dialog.setMessage(Helper.getResString(R.string.message_compatible_chrome_brower));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setTitle(R.string.title_compatible_chrome_browser);
+        dialog.setMessage(R.string.message_compatible_chrome_brower);
+        dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
+            if (!UiUtils.a()) {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setData(Uri.parse("market://details?id=com.android.chrome"));
                 startActivity(intent);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 

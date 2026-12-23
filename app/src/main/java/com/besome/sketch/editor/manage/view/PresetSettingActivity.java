@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import a.a.a.rq;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.databinding.ManageScreenActivityAddViewPresetSettingBinding;
 
 public class PresetSettingActivity extends BaseDialogActivity implements View.OnClickListener {
 
@@ -46,12 +47,12 @@ public class PresetSettingActivity extends BaseDialogActivity implements View.On
 
     private void confirmBeforeClose() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.preset_setting_title));
+        dialog.setTitle(R.string.preset_setting_title);
         dialog.setIcon(R.drawable.ic_detail_setting_48dp);
         dialog.setCancelable(false);
-        dialog.setMessage(Helper.getResString(R.string.preset_setting_edit_warning));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> close());
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setMessage(R.string.preset_setting_edit_warning);
+        dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> close());
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -89,19 +90,18 @@ public class PresetSettingActivity extends BaseDialogActivity implements View.On
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.manage_screen_activity_add_view_preset_setting);
+        ManageScreenActivityAddViewPresetSettingBinding binding = ManageScreenActivityAddViewPresetSettingBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
         e(Helper.getResString(R.string.preset_setting_title));
         requestCode = getIntent().getIntExtra("request_code", -1);
         if (getIntent().hasExtra("edit_mode")) {
             inEditMode = true;
         }
 
-        ImageView left = findViewById(R.id.btn_left);
-        left.setOnClickListener(this);
-        ImageView right = findViewById(R.id.btn_right);
-        right.setOnClickListener(this);
-        activity = findViewById(R.id.img_activity);
-        activityName = findViewById(R.id.tv_activity_name);
+        binding.btnLeft.setOnClickListener(this);
+        binding.btnRight.setOnClickListener(this);
+        activity = binding.imgActivity;
+        activityName = binding.tvActivityName;
         if (requestCode == 276) {
             presets = rq.d();
         } else if (requestCode == AddCustomViewActivity.REQ_CD_PRESET_ACTIVITY) {

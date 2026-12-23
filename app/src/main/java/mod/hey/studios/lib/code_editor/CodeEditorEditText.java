@@ -7,7 +7,8 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
-import android.widget.EditText;
+
+import androidx.appcompat.widget.AppCompatEditText;
 
 /**
  * A lightweight Code Editor with syntax highlighting, auto indentation, word wrap and lines.
@@ -15,7 +16,7 @@ import android.widget.EditText;
  * @author Hey! Studios DEV - 28.07.2020
  */
 
-public class CodeEditorEditText extends EditText {
+public class CodeEditorEditText extends AppCompatEditText {
 
     private static final int HIGHLIGHTER_COLOR = 0xffefefef;
     private static final boolean LINES = true;
@@ -91,7 +92,7 @@ public class CodeEditorEditText extends EditText {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (lineHighlightEnabled) {
+        if (lineHighlightEnabled && getLayout() != null) {
             int lineNumber = getLayout().getLineForOffset(getSelectionStart());
             getLineBounds(lineNumber, lineBounds);
 
@@ -109,7 +110,7 @@ public class CodeEditorEditText extends EditText {
                 if (i == 0) {
                     canvas.drawText("" + lineNumber, rect.left + 10, baseline, paint);
                     ++lineNumber;
-                } else if (getText().charAt(getLayout().getLineStart(i) - 1) == '\n') {
+                } else if (getLayout() != null && getText().charAt(getLayout().getLineStart(i) - 1) == '\n') {
                     canvas.drawText("" + lineNumber, rect.left + 10, baseline, paint);
                     ++lineNumber;
                 }

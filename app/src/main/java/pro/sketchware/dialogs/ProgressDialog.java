@@ -17,6 +17,7 @@ public class ProgressDialog {
     private final Context context;
     private final ProgressMsgBoxBinding binding;
     private boolean isCancelable = true;
+    private DialogInterface.OnCancelListener onCancelListener;
 
     private AlertDialog dialog;
 
@@ -30,17 +31,21 @@ public class ProgressDialog {
     }
 
     public void setOnCancelListener(DialogInterface.OnCancelListener onCancelListener) {
+        this.onCancelListener = onCancelListener;
         if (dialog != null) dialog.setOnCancelListener(onCancelListener);
     }
 
     public void show() {
         if (dialog == null) {
             var dialogBuilder = new MaterialAlertDialogBuilder(context);
-            dialogBuilder.setTitle(getStr(R.string.common_message_loading));
+            dialogBuilder.setTitle(R.string.common_message_loading);
             dialogBuilder.setView(binding.getRoot());
             dialog = dialogBuilder.create();
-            dialog.setCancelable(false);
+            dialog.setCancelable(isCancelable);
             dialog.setCanceledOnTouchOutside(false);
+            if (onCancelListener != null) {
+                dialog.setOnCancelListener(onCancelListener);
+            }
         }
         dialog.show();
     }
@@ -59,6 +64,9 @@ public class ProgressDialog {
 
     public void setCancelable(boolean isCancelable) {
         this.isCancelable = isCancelable;
+        if (dialog != null) {
+            dialog.setCancelable(isCancelable);
+        }
     }
 
     private String getStr(@StringRes int resId) {

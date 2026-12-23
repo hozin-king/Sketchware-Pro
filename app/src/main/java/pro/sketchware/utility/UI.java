@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Resources;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.transition.AutoTransition;
@@ -59,24 +60,65 @@ public class UI {
     }
 
     public static void addSystemWindowInsetToPadding(View view, boolean left, boolean top, boolean right, boolean bottom) {
+        addSystemWindowInsetToPadding(view, left, top, right, bottom, false);
+    }
+
+    /**
+     * Same as {@link #addSystemWindowInsetToPadding(View, boolean, boolean, boolean, boolean)},
+     * but when {@code ime} is true the bottom padding also accounts for the IME (keyboard) inset.
+     */
+    public static void addSystemWindowInsetToPadding(View view, boolean left, boolean top, boolean right, boolean bottom, boolean ime) {
         int initialLeft = view.getPaddingLeft();
         int initialTop = view.getPaddingTop();
         int initialRight = view.getPaddingRight();
         int initialBottom = view.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets systemInsets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            /* The keyboard can be reported as part of the bottom system inset even when
+             * no IME inset was requested. Clamp the non-IME bottom to the real nav bar. */
+            int bottomInset = ime ? Math.max(systemInsets.bottom, imeInsets.bottom)
+                    : nonImeBottomInset(view, navInsets.bottom);
             view.setPadding(
-                    initialLeft + (left ? insets.left : 0),
-                    initialTop + (top ? insets.top : 0),
-                    initialRight + (right ? insets.right : 0),
-                    initialBottom + (bottom ? insets.bottom : 0)
+                    initialLeft + (left ? systemInsets.left : 0),
+                    initialTop + (top ? systemInsets.top : 0),
+                    initialRight + (right ? systemInsets.right : 0),
+                    initialBottom + (bottom ? bottomInset : 0)
             );
+            /* Padding affects measurement; request a layout so scroll bounds stay in sync. */
+            view.requestLayout();
             return windowInsets;
         });
     }
 
+    /** Keeps the keyboard out of the bottom inset when the IME was not requested. */
+    private static int nonImeBottomInset(View view, int reportedBottom) {
+        int navBarHeight = 0;
+        try {
+            int resourceId = view.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (resourceId > 0) {
+                navBarHeight = view.getResources().getDimensionPixelSize(resourceId);
+            }
+        } catch (Resources.NotFoundException ignored) {
+        }
+        if (navBarHeight > 0 && reportedBottom > navBarHeight * 2) return navBarHeight;
+        return reportedBottom;
+    }
+
     public static void addSystemWindowInsetToMargin(View view, boolean left, boolean top, boolean right, boolean bottom) {
+        addSystemWindowInsetToMargin(view, left, top, right, bottom, false);
+    }
+
+    /**
+     * Same as {@link #addSystemWindowInsetToMargin(View, boolean, boolean, boolean, boolean)},
+     * but when {@code ime} is true the bottom margin also accounts for the IME (keyboard) inset.
+     * Needed in edge-to-edge windows, which are not resized when the soft keyboard appears:
+     * without this, content behind the keyboard keeps its full height and popups anchored
+     * inside it (e.g. Sora's auto-completion) render over the keyboard.
+     */
+    public static void addSystemWindowInsetToMargin(View view, boolean left, boolean top, boolean right, boolean bottom, boolean ime) {
         ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
         int initialLeft = params.leftMargin;
         int initialTop = params.topMargin;
@@ -84,12 +126,18 @@ public class UI {
         int initialBottom = params.bottomMargin;
 
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets systemInsets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            // When the keyboard is shown the IME inset covers (and exceeds) the nav bar
+            // inset, so take the max instead of summing. Otherwise use the nav bar only.
+            int bottomInset = ime ? Math.max(systemInsets.bottom, imeInsets.bottom)
+                    : nonImeBottomInset(view, navInsets.bottom);
             params.setMargins(
-                    initialLeft + (left ? insets.left : 0),
-                    initialTop + (top ? insets.top : 0),
-                    initialRight + (right ? insets.right : 0),
-                    initialBottom + (bottom ? insets.bottom : 0)
+                    initialLeft + (left ? systemInsets.left : 0),
+                    initialTop + (top ? systemInsets.top : 0),
+                    initialRight + (right ? systemInsets.right : 0),
+                    initialBottom + (bottom ? bottomInset : 0)
             );
             view.requestLayout();
             return windowInsets;

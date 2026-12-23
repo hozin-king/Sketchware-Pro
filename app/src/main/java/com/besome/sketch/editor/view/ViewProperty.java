@@ -13,6 +13,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
@@ -39,7 +40,7 @@ import a.a.a.Qs;
 import a.a.a.Rp;
 import a.a.a.bB;
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.wB;
 import mod.hey.studios.project.ProjectSettings;
 import mod.hey.studios.util.Helper;
@@ -91,6 +92,16 @@ public class ViewProperty extends LinearLayout implements Kw {
 
     public interface onPropertyDeleted {
         void deleteProperty(ViewBean viewBean);
+    }
+
+    public interface onPropertyMoved {
+        void moveProperty(ViewBean viewBean, boolean up);
+    }
+
+    private onPropertyMoved onPropertyMovedListener;
+
+    public void setOnPropertyMoved(onPropertyMoved onPropertyMoved) {
+        onPropertyMovedListener = onPropertyMoved;
     }
 
     public void setOnPropertyDeleted(onPropertyDeleted onPropertyDeleted) {
@@ -181,7 +192,7 @@ public class ViewProperty extends LinearLayout implements Kw {
 
     private void showSaveToCollectionDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(getContext());
-        dialog.setTitle(Helper.getResString(R.string.view_widget_favorites_save_title));
+        dialog.setTitle(R.string.view_widget_favorites_save_title);
         dialog.setIcon(R.drawable.ic_bookmark_red_48dp);
         PropertyPopupSaveToFavoriteBinding dialogBinding = PropertyPopupSaveToFavoriteBinding.inflate(LayoutInflater.from(getContext()));
         dialogBinding.tvFavoritesGuide.setText(Helper.getResString(R.string.view_widget_favorites_save_guide_new));
@@ -193,8 +204,8 @@ public class ViewProperty extends LinearLayout implements Kw {
 
         NB validator = new NB(getContext(), dialogBinding.tiInput, Rp.h().g());
         dialog.setView(dialogBinding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
-            if (!mB.a() && validator.b()) {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
+            if (!UiUtils.a() && validator.b()) {
                 String widgetName = Helper.getText(editText);
                 ArrayList<ViewBean> viewBeans = jC.a(sc_id).b(projectFile.getXmlName(), projectActivityViews.get(idsAdapter.getSelectedItemPosition()));
                 for (ViewBean viewBean : viewBeans) {
@@ -224,20 +235,20 @@ public class ViewProperty extends LinearLayout implements Kw {
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
     private void showDeleteViewBeanWidget() {
         new MaterialAlertDialogBuilder(context)
-                .setTitle(Helper.getResString(R.string.view_widget_delete_title))
-                .setMessage(Helper.getResString(R.string.view_widget_delete_description))
-                .setPositiveButton(Helper.getResString(R.string.common_word_delete), (d, w) -> {
+                .setTitle(R.string.view_widget_delete_title)
+                .setMessage(R.string.view_widget_delete_description)
+                .setPositiveButton(R.string.common_word_delete, (d, w) -> {
                     if (onPropertyDeletedListener != null) {
                         onPropertyDeletedListener.deleteProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()));
                     }
                 })
-                .setNegativeButton(Helper.getResString(R.string.common_word_cancel), (d, w) -> d.dismiss())
+                .setNegativeButton(R.string.common_word_cancel, (d, w) -> d.dismiss())
                 .show();
     }
 
@@ -286,12 +297,24 @@ public class ViewProperty extends LinearLayout implements Kw {
         });
         imgSave = binding.imgSave;
         imgSave.setOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 showSaveToCollectionDialog();
             }
         });
         imgDelete = binding.imgDelete;
         imgDelete.setOnClickListener(view -> showDeleteViewBeanWidget());
+        ImageButton imgUp = binding.imgUp;
+        imgUp.setOnClickListener(view -> {
+            if (onPropertyMovedListener != null && idsAdapter.getSelectedItemPosition() < projectActivityViews.size()) {
+                onPropertyMovedListener.moveProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()), true);
+            }
+        });
+        ImageButton imgDown = binding.imgDown;
+        imgDown.setOnClickListener(view -> {
+            if (onPropertyMovedListener != null && idsAdapter.getSelectedItemPosition() < projectActivityViews.size()) {
+                onPropertyMovedListener.moveProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()), false);
+            }
+        });
         spnWidget = binding.spnWidget;
         idsAdapter = new ViewIdsAdapter(context, projectActivityViews);
         spnWidget.setAdapter(idsAdapter);
@@ -318,15 +341,59 @@ public class ViewProperty extends LinearLayout implements Kw {
         if (propertyTargetChangeListener != null) {
             propertyTargetChangeListener.a(viewBean.id);
         }
+        ImageButton imgUp = binding.imgUp;
+        ImageButton imgDown = binding.imgDown;
         if ("_fab".equals(viewBean.id)) {
             imgSave.setVisibility(GONE);
             imgDelete.setVisibility(GONE);
+            imgUp.setVisibility(GONE);
+            imgDown.setVisibility(GONE);
         } else {
             imgSave.setVisibility(VISIBLE);
             imgDelete.setVisibility(VISIBLE);
+            imgUp.setVisibility(VISIBLE);
+            imgDown.setVisibility(VISIBLE);
+            updateMoveButtonsState(viewBean);
         }
         viewPropertyItems.setProjectFileBean(projectFile);
         e();
+    }
+
+    private void updateMoveButtonsState(ViewBean viewBean) {
+        ImageButton imgUp = binding.imgUp;
+        ImageButton imgDown = binding.imgDown;
+        if (viewBean == null || viewBean.parent == null) {
+            setMoveButtonEnabled(imgUp, false);
+            setMoveButtonEnabled(imgDown, false);
+            return;
+        }
+
+        ArrayList<ViewBean> siblings = new ArrayList<>();
+        for (ViewBean child : projectActivityViews) {
+            if (child.parent != null && child.parent.equals(viewBean.parent)) {
+                siblings.add(child);
+            }
+        }
+        siblings.sort((a, b) -> Integer.compare(a.index, b.index));
+
+        int myPos = -1;
+        for (int i = 0; i < siblings.size(); i++) {
+            if (siblings.get(i).id.equals(viewBean.id)) {
+                myPos = i;
+                break;
+            }
+        }
+
+        boolean canMoveUp = myPos > 0;
+        boolean canMoveDown = myPos >= 0 && myPos < siblings.size() - 1;
+
+        setMoveButtonEnabled(imgUp, canMoveUp);
+        setMoveButtonEnabled(imgDown, canMoveDown);
+    }
+
+    private void setMoveButtonEnabled(ImageButton button, boolean enabled) {
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1.0f : 0.38f);
     }
 
     public void a(String sc_id, ProjectFileBean projectFileBean) {
@@ -338,7 +405,11 @@ public class ViewProperty extends LinearLayout implements Kw {
     public void a(String str) {
         for (int i = 0; i < projectActivityViews.size(); i++) {
             if (projectActivityViews.get(i).id.equals(str)) {
-                spnWidget.setSelection(i);
+                if (spnWidget.getSelectedItemPosition() == i) {
+                    selectView(projectActivityViews.get(i));
+                } else {
+                    spnWidget.setSelection(i);
+                }
                 return;
             }
         }

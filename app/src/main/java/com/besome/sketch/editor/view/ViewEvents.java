@@ -24,7 +24,6 @@ import a.a.a.bB;
 import a.a.a.jC;
 import a.a.a.oq;
 import a.a.a.wB;
-import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.EventGridItemBinding;
 
@@ -137,20 +136,22 @@ public class ViewEvents extends LinearLayout {
                     binding.container.setOnLongClickListener(v -> {
                         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(itemView.getContext());
                         dialog.setIcon(R.drawable.delete_96);
-                        dialog.setTitle("Confirm Delete");
-                        dialog.setMessage("Click on Confirm to delete the selected Event.");
+                        dialog.setTitle(R.string.common_word_confirm_delete);
+                        dialog.setMessage(R.string.msg_click_on_confirm_to_delete);
 
-                        dialog.setPositiveButton(Helper.getResString(R.string.common_word_delete), (view, which) -> {
+                        dialog.setPositiveButton(R.string.common_word_delete, (view, which) -> {
                             view.dismiss();
                             EventBean.deleteEvent(sc_id, event, projectFileBean);
                             bB.a(getContext(), getContext().getString(R.string.common_message_complete_delete), 0).show();
                             event.isSelected = false;
                             eventAdapter.notifyItemChanged(position);
                         });
-                        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+                        dialog.setNegativeButton(R.string.common_word_cancel, null);
                         dialog.show();
                         return true;
                     });
+                } else {
+                    binding.container.setOnLongClickListener(null);
                 }
             }
         }

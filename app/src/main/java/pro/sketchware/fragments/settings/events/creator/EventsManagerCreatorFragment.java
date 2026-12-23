@@ -16,9 +16,11 @@ import androidx.core.view.WindowInsetsCompat;
 import java.util.ArrayList;
 import java.util.HashMap;
 
+import a.a.a.oq;
 import a.a.a.qA;
 import mod.hey.studios.util.Helper;
 import mod.hilal.saif.activities.tools.IconSelectorDialog;
+import mod.hilal.saif.events.EventsHandler;
 import mod.jbk.util.OldResourceIdMapper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.FragmentEventsManagerCreatorBinding;
@@ -66,6 +68,12 @@ public class EventsManagerCreatorFragment extends qA {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         binding = FragmentEventsManagerCreatorBinding.inflate(inflater, container, false);
         return binding.getRoot();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
     }
 
     @Override
@@ -154,24 +162,26 @@ public class EventsManagerCreatorFragment extends qA {
 
     private void save() {
         if (!filledIn()) {
-            SketchwareUtil.toast("Some required fields are empty!");
+            SketchwareUtil.toast(Helper.getResString(R.string.events_manager_required_fields_empty));
             return;
         }
         if (!OldResourceIdMapper.isValidIconId(Helper.getText(binding.eventsCreatorIcon))) {
-            binding.eventsCreatorIconTil.setError("Invalid icon ID");
+            binding.eventsCreatorIconTil.setError(Helper.getResString(R.string.invalid_icon_id));
             binding.eventsCreatorIcon.requestFocus();
             return;
         }
-        ArrayList<HashMap<String, Object>> arrayList;
+        ArrayList<HashMap<String, Object>> arrayList = null;
         String concat = FileUtil.getExternalStorageDir().concat("/.sketchware/data/system/events.json");
         if (FileUtil.isExistFile(concat)) {
             arrayList = getGson().fromJson(FileUtil.readFile(concat), Helper.TYPE_MAP_LIST);
-        } else {
+        }
+        if (arrayList == null) {
             arrayList = new ArrayList<>();
         }
         HashMap<String, Object> hashMap = new HashMap<>();
-        if (isEdit) {
-            hashMap = arrayList.get(figureP(_name));
+        int editIndex = isEdit ? figureP(arrayList, _name) : -1;
+        if (editIndex != -1) {
+            hashMap = arrayList.get(editIndex);
         }
         hashMap.put("name", Helper.getText(binding.eventsCreatorEventname));
         hashMap.put("var", Helper.getText(binding.eventsCreatorVarname));
@@ -185,37 +195,37 @@ public class EventsManagerCreatorFragment extends qA {
         hashMap.put("parameters", Helper.getText(binding.eventsCreatorParams));
         hashMap.put("code", Helper.getText(binding.eventsCreatorCode));
         hashMap.put("headerSpec", Helper.getText(binding.eventsCreatorSpec));
-        if (!isEdit) {
+        if (editIndex == -1) {
             arrayList.add(hashMap);
         }
         FileUtil.writeFile(concat, getGson().toJson(arrayList));
-        SketchwareUtil.toast("Saved");
+        EventsHandler.refreshCachedCustomEvents();
+        oq.refreshActivityEvents();
+        SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
         getParentFragmentManager().popBackStack();
     }
 
-    private int figureP(String str) {
-        String concat = FileUtil.getExternalStorageDir().concat("/.sketchware/data/system/events.json");
-        if (FileUtil.isExistFile(concat)) {
-            ArrayList<HashMap<String, Object>> arrayList = getGson().fromJson(FileUtil.readFile(concat), Helper.TYPE_MAP_LIST);
+    private int figureP(ArrayList<HashMap<String, Object>> arrayList, String str) {
+        if (arrayList != null) {
             for (int i = 0; i < arrayList.size(); i++) {
                 if (str.equals(arrayList.get(i).get("name"))) {
                     return i;
                 }
             }
         }
-        return 0;
+        return -1;
     }
 
     private void setToolbar() {
         configureToolbar(binding.toolbar);
 
         if (isEdit) {
-            binding.toolbar.setTitle("Event Properties");
+            binding.toolbar.setTitle(R.string.common_word_event_properties);
             binding.toolbar.setSubtitle(event_name);
         } else if (isActivityEvent) {
-            binding.toolbar.setTitle("New Activity Event");
+            binding.toolbar.setTitle(R.string.events_manager_new_activity_event);
         } else {
-            binding.toolbar.setTitle("New Event");
+            binding.toolbar.setTitle(R.string.common_word_new_event);
             binding.toolbar.setSubtitle(lisName);
         }
     }

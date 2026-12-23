@@ -763,7 +763,7 @@
                         <LinearLayout
                             android:layout_width="25dp"
                             android:layout_height="25dp"
-                            android:background="@drawable/ic_mtrl_arrow_left"
+                            android:background="@drawable/ic_mtrl_arrow_left2"
                             android:backgroundTint="?attr/colorPrimary" />
 
                         <com.google.android.material.slider.Slider
@@ -940,7 +940,7 @@
                         <LinearLayout
                             android:layout_width="25dp"
                             android:layout_height="25dp"
-                            android:background="@drawable/ic_mtrl_arrow_left"
+                            android:background="@drawable/ic_mtrl_arrow_left2"
                             android:backgroundTint="?attr/colorPrimary" />
 
                         <com.google.android.material.slider.Slider
@@ -1036,7 +1036,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:padding="4dp"
-                        android:text="Badge background color"
+                        android:text="@string/msg_badge_background_color"
                         android:textAppearance="?attr/textAppearanceBodyLarge"
                         android:textSize="12sp" />
 

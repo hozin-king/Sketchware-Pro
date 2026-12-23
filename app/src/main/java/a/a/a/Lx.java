@@ -7,14 +7,19 @@ import com.besome.sketch.beans.ViewBean;
 import com.google.gson.Gson;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.zip.ZipFile;
 
 import mod.agus.jcoderz.editor.event.ManageEvent;
+import mod.agus.jcoderz.editor.manage.library.locallibrary.ManageLocalLibrary;
 import mod.agus.jcoderz.handle.component.ConstVarComponent;
 import mod.hey.studios.build.BuildSettings;
 import mod.hey.studios.moreblock.ReturnMoreblockManager;
+import mod.hey.studios.project.proguard.ProguardHandler;
 import mod.hey.studios.util.Helper;
 import mod.hilal.saif.components.ComponentsHandler;
 import mod.jbk.build.BuiltInLibraries;
@@ -23,6 +28,44 @@ import mod.pranav.viewbinding.ViewBindingBuilder;
 import pro.sketchware.utility.FileUtil;
 
 public class Lx {
+
+    /**
+     * Old Guava releases bundle ListenableFuture, which current AndroidX also pulls in as a
+     * separate artifact. Gradle then reports a duplicate class unless that artifact is excluded.
+     */
+    private static boolean localLibraryProvidesListenableFuture(String scId) {
+        for (HashMap<String, Object> library : new ManageLocalLibrary(scId).list) {
+            Object jarPath = library.get("jarPath");
+            if (!(jarPath instanceof String path)) continue;
+            try (ZipFile jar = new ZipFile(path)) {
+                if (jar.getEntry("com/google/common/util/concurrent/ListenableFuture.class") != null) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
+    }
+
+    /** True when a local library already supplies a Maven replacement for a built-in module. */
+    private static boolean localLibraryProvidesMavenDependency(String scId, String coordinatePrefix) {
+        String localLibFile = FileUtil.getExternalStorageDir() + "/.sketchware/data/" + scId + "/local_library";
+        String fileContent = FileUtil.readFile(localLibFile);
+        if (fileContent.isEmpty()) {
+            return false;
+        }
+        ArrayList<HashMap<String, Object>> localLibraries = new Gson().fromJson(fileContent, Helper.TYPE_MAP_LIST);
+        if (localLibraries == null) {
+            return false;
+        }
+        for (HashMap<String, Object> library : localLibraries) {
+            Object dependency = library.get("dependency");
+            if (dependency instanceof String coordinate && coordinate.startsWith(coordinatePrefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * @return Content of a <code>settings.gradle</code> file, with indentation
@@ -35,6 +78,10 @@ public class Lx {
      * @return Content of a <code>build.gradle</code> file for the module ':app', with indentation
      */
     public static String getBuildGradleString(int compileSdkVersion, int minSdkVersion, String targetSdkVersion, jq metadata, boolean isViewBindingEnabled) {
+        List<BuiltInLibraries.BuiltInLibrary> excludedLibraries =
+                ExcludeBuiltInLibrariesActivity.isExcludingEnabled(metadata.sc_id)
+                        ? ExcludeBuiltInLibrariesActivity.getExcludedLibraries(metadata.sc_id)
+                        : Collections.emptyList();
         StringBuilder content = new StringBuilder("plugins {\r\n" +
                 "id 'com.android.application'\r\n" +
                 "}\r\n" +
@@ -50,6 +97,7 @@ public class Lx {
                     \r
                     """);
         }
+        boolean shrinkEnabled = new ProguardHandler(metadata.sc_id).isShrinkingEnabled();
         content.append("defaultConfig {\r\n" + "applicationId \"")
                 .append(metadata.packageName)
                 .append("\"\r\n")
@@ -72,8 +120,14 @@ public class Lx {
                 .append("\r\n")
                 .append("buildTypes {\r\n")
                 .append("release {\r\n")
-                .append("minifyEnabled false\r\n")
+                .append("minifyEnabled ").append(shrinkEnabled).append("\r\n")
                 .append("proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'\r\n")
+                .append("}\r\n")
+                .append("}\r\n")
+                .append("\r\n")
+                .append("packagingOptions {\r\n")
+                .append("resources {\r\n")
+                .append("excludes += ['META-INF/*.version']\r\n")
                 .append("}\r\n")
                 .append("}\r\n");
 
@@ -82,19 +136,74 @@ public class Lx {
         }
 
         content.append("}\r\n")
-                .append("\r\n")
-                .append("dependencies {\r\n")
+                .append("\r\n");
+
+        /* When a built-in is excluded and replaced by a local AAR, Gradle would otherwise pull the
+         * old version transitively and hit duplicate classes. */
+        String[][] replacedModules = {
+                {BuiltInLibraries.ANDROIDX_CUSTOMVIEW, "androidx.customview", "customview"},
+                {BuiltInLibraries.ANDROIDX_CUSTOMVIEW_POOLINGCONTAINER,
+                        "androidx.customview", "customview-poolingcontainer"},
+                {BuiltInLibraries.MATERIAL, "com.google.android.material", "material"},
+                {BuiltInLibraries.ANDROIDX_CORE, "androidx.core", "core"}
+        };
+        boolean wroteExcludes = false;
+        if (localLibraryProvidesListenableFuture(metadata.sc_id)) {
+            content.append("configurations.all {\r\n");
+            content.append("exclude group: 'com.google.guava', module: 'listenablefuture'\r\n");
+            wroteExcludes = true;
+        }
+        for (String[] module : replacedModules) {
+            if (isLibraryNotExcluded(module[0], excludedLibraries)) continue;
+            /* A Maven replacement resolves the coordinate itself; a configuration-wide
+             * exclusion would remove that direct dependency too. */
+            if (localLibraryProvidesMavenDependency(metadata.sc_id,
+                    module[1] + ":" + module[2] + ":")) continue;
+            if (!wroteExcludes) {
+                content.append("configurations.all {\r\n");
+                wroteExcludes = true;
+            }
+            content.append("exclude group: '").append(module[1]).append("', module: '")
+                    .append(module[2]).append("'\r\n");
+        }
+        if (wroteExcludes) content.append("}\r\n\r\n");
+
+        content.append("dependencies {\r\n")
                 .append("implementation fileTree(dir: 'libs', include: ['*.jar'])\r\n");
 
-        List<BuiltInLibraries.BuiltInLibrary> excludedLibraries = ExcludeBuiltInLibrariesActivity.getExcludedLibraries(metadata.sc_id);
-        if (isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries) && metadata.g) {
-            content.append("""
-                    implementation 'androidx.appcompat:appcompat:1.7.1'\r
-                    implementation 'com.google.android.material:material:1.12.0'\r
-                    """);
+        if (metadata.g) {
+            if (isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries)) {
+                content.append("implementation 'androidx.appcompat:appcompat:1.7.1'\r\n");
+            }
+            if (isLibraryNotExcluded(BuiltInLibraries.MATERIAL, excludedLibraries)) {
+                content.append("implementation 'com.google.android.material:material:1.12.0'\r\n");
+            }
         }
 
-        if (metadata.isFirebaseEnabled) {
+        String[][] androidXLibraries = {
+                {BuiltInLibraries.ANDROIDX_ACTIVITY, "androidx.activity:activity:1.11.0"},
+                {BuiltInLibraries.ANDROIDX_CARDVIEW, "androidx.cardview:cardview:1.0.0"},
+                {BuiltInLibraries.ANDROIDX_CONSTRAINTLAYOUT, "androidx.constraintlayout:constraintlayout:2.2.1"},
+                {BuiltInLibraries.ANDROIDX_COORDINATORLAYOUT, "androidx.coordinatorlayout:coordinatorlayout:1.3.0"},
+                {BuiltInLibraries.ANDROIDX_CORE, "androidx.core:core:1.17.0"},
+                {BuiltInLibraries.ANDROIDX_CORE_KTX, "androidx.core:core-ktx:1.17.0"},
+                {BuiltInLibraries.ANDROIDX_DRAWERLAYOUT, "androidx.drawerlayout:drawerlayout:1.1.1"},
+                {BuiltInLibraries.ANDROIDX_FRAGMENT, "androidx.fragment:fragment:1.6.1"},
+                {BuiltInLibraries.ANDROIDX_LIFECYCLE_RUNTIME, "androidx.lifecycle:lifecycle-runtime:2.6.2"},
+                {BuiltInLibraries.ANDROIDX_LIFECYCLE_VIEWMODEL, "androidx.lifecycle:lifecycle-viewmodel:2.6.2"},
+                {BuiltInLibraries.ANDROIDX_RECYCLERVIEW, "androidx.recyclerview:recyclerview:1.4.0"},
+                {BuiltInLibraries.ANDROIDX_SAVEDSTATE, "androidx.savedstate:savedstate:1.2.1"},
+                {BuiltInLibraries.ANDROIDX_TRANSITION, "androidx.transition:transition:1.5.0"},
+                {BuiltInLibraries.ANDROIDX_VIEWPAGER, "androidx.viewpager:viewpager:1.0.0"},
+                {BuiltInLibraries.ANDROIDX_VIEWPAGER2, "androidx.viewpager2:viewpager2:1.1.0-beta02"}
+        };
+        for (String[] library : androidXLibraries) {
+            if (isLibraryNotExcluded(library[0], excludedLibraries)) {
+                content.append("implementation '").append(library[1]).append("'\r\n");
+            }
+        }
+
+        if (metadata.isFirebaseEnabled || metadata.x.isFCMUsed) {
             content.append("implementation platform('com.google.firebase:firebase-bom:34.1.0')\r\n");
         }
 
@@ -181,14 +290,32 @@ public class Lx {
                 for (HashMap<String, Object> library : localLibraries) {
                     String dependency = (String) library.get("dependency");
                     if (dependency != null && !dependency.isEmpty()) {
-                        dependency = "implementation '" + dependency + "'";
-                        content.append(dependency).append("\r\n");
+                        content.append("implementation '").append(dependency).append("'\r\n");
+                        continue;
+                    }
+                    /* Local libraries have no Maven coordinate; yq.generateGradleFiles() packages
+                     * each extracted library as an AAR in app/libs so Gradle merges its resources. */
+                    Object name = library.get("name");
+                    Object jarPath = library.get("jarPath");
+                    if (name instanceof String libraryName && jarPath instanceof String path
+                            && !path.isEmpty()) {
+                        content.append("implementation files('libs/")
+                                .append(getLocalLibraryArchiveName(libraryName)).append("')\r\n");
                     }
                 }
             }
         }
 
         return j(content + "}\r\n", false);
+    }
+
+    public static String getLocalLibraryArchiveName(String libraryName) {
+        StringBuilder name = new StringBuilder();
+        for (char c : libraryName.toCharArray()) {
+            if (Character.isLetterOrDigit(c) || c == '.' || c == '-' || c == '_') name.append(c);
+            else name.append('_');
+        }
+        return name + ".aar";
     }
 
     private static boolean isLibraryNotExcluded(String libraryName, List<BuiltInLibraries.BuiltInLibrary> excludedLibraries) {
@@ -210,7 +337,7 @@ public class Lx {
                             "_filePath.add(FileUtil.convertUriToFilePath(getApplicationContext(), _item.getUri()));\r\n" +
                             "}\r\n" +
                             "}\r\n" +
-                            "else {\r\n" +
+                            "else if (_data.getData() != null) {\r\n" +
                             "_filePath.add(FileUtil.convertUriToFilePath(getApplicationContext(), _data.getData()));\r\n" +
                             "}\r\n" +
                             "}";
@@ -222,7 +349,7 @@ public class Lx {
             default -> "";
         };
 
-        return "case REQ_CD_" + componentName.toUpperCase() + ":\r\n" +
+        return "case REQ_CD_" + componentName.toUpperCase(Locale.ROOT) + ":\r\n" +
                 "if (_resultCode == Activity.RESULT_OK) {\r\n" +
                 componentLogic + "\r\n" +
                 onSuccessLogic + "\r\n" +
@@ -254,7 +381,7 @@ public class Lx {
     public static String a(String widgetName, boolean isViewBindingEnabled) {
         if (isViewBindingEnabled)
             widgetName = ViewBindingBuilder.generateParameterFromId(widgetName);
-        return widgetName.substring(0, 1).toUpperCase() +
+        return widgetName.substring(0, 1).toUpperCase(Locale.ROOT) +
                 widgetName.substring(1) +
                 "Adapter";
     }
@@ -263,7 +390,7 @@ public class Lx {
      * @return A component request code constant declaration
      */
     public static String getRequestCodeConstant(String componentName, int value) {
-        return "public final int REQ_CD_" + componentName.toUpperCase() + " = " + value + ";";
+        return "public final int REQ_CD_" + componentName.toUpperCase(Locale.ROOT) + " = " + value + ";";
     }
 
     public static String getEventCode(String targetId, String eventName, String eventLogic) {
@@ -2566,18 +2693,8 @@ public class Lx {
                 "import com.google.gson.Gson;\r\n" +
                 "\r\n" +
                 "import java.io.IOException;\r\n" +
-                "import java.security.SecureRandom;\r\n" +
-                "import java.security.cert.CertificateException;\r\n" +
-                "import java.security.cert.X509Certificate;\r\n" +
                 "import java.util.HashMap;\r\n" +
                 "import java.util.concurrent.TimeUnit;\r\n" +
-                "\r\n" +
-                "import javax.net.ssl.HostnameVerifier;\r\n" +
-                "import javax.net.ssl.SSLContext;\r\n" +
-                "import javax.net.ssl.SSLSession;\r\n" +
-                "import javax.net.ssl.SSLSocketFactory;\r\n" +
-                "import javax.net.ssl.TrustManager;\r\n" +
-                "import javax.net.ssl.X509TrustManager;\r\n" +
                 "\r\n" +
                 "import okhttp3.Call;\r\n" +
                 "import okhttp3.Callback;\r\n" +
@@ -2616,43 +2733,9 @@ public class Lx {
                 "private OkHttpClient getClient() {\r\n" +
                 "if (client == null) {\r\n" +
                 "OkHttpClient.Builder builder = new OkHttpClient.Builder();\r\n" +
-                "\r\n" +
-                "try {\r\n" +
-                "final TrustManager[] trustAllCerts = new TrustManager[]{\r\n" +
-                "new X509TrustManager() {\r\n" +
-                "@Override\r\n" +
-                "public void checkClientTrusted(X509Certificate[] chain, String authType)\r\n" +
-                "throws CertificateException {\r\n" +
-                "}\r\n" +
-                "\r\n" +
-                "@Override\r\n" +
-                "public void checkServerTrusted(X509Certificate[] chain, String authType)\r\n" +
-                "throws CertificateException {\r\n" +
-                "}\r\n" +
-                "\r\n" +
-                "@Override\r\n" +
-                "public X509Certificate[] getAcceptedIssuers() {\r\n" +
-                "return new X509Certificate[]{};\r\n" +
-                "}\r\n" +
-                "}\r\n" +
-                "};\r\n" +
-                "\r\n" +
-                "final SSLContext sslContext = SSLContext.getInstance(\"TLS\");\r\n" +
-                "sslContext.init(null, trustAllCerts, new SecureRandom());\r\n" +
-                "final SSLSocketFactory sslSocketFactory = sslContext.getSocketFactory();\r\n" +
-                "builder.sslSocketFactory(sslSocketFactory, (X509TrustManager) trustAllCerts[0]);\r\n" +
                 "builder.connectTimeout(SOCKET_TIMEOUT, TimeUnit.MILLISECONDS);\r\n" +
                 "builder.readTimeout(READ_TIMEOUT, TimeUnit.MILLISECONDS);\r\n" +
                 "builder.writeTimeout(READ_TIMEOUT, TimeUnit.MILLISECONDS);\r\n" +
-                "builder.hostnameVerifier(new HostnameVerifier() {\r\n" +
-                "@Override\r\n" +
-                "public boolean verify(String hostname, SSLSession session) {\r\n" +
-                "return true;\r\n" +
-                "}\r\n" +
-                "});\r\n" +
-                "} catch (Exception e) {\r\n" +
-                "}\r\n" +
-                "\r\n" +
                 "client = builder.build();\r\n" +
                 "}\r\n" +
                 "\r\n" +
@@ -2821,8 +2904,10 @@ public class Lx {
                 
                 import android.app.*;
                 import android.content.*;
+                import android.graphics.Insets;
                 import android.graphics.drawable.*;
                 import android.net.*;
+                import android.os.Build;
                 import android.util.*;
                 import android.view.*;
                 import android.view.inputmethod.*;
@@ -3045,6 +3130,57 @@ public class Lx {
                         for (Map.Entry<String, Object> _entry : _map.entrySet()) {
                             _output.add(_entry.getKey());
                         }
+                    }
+                
+                    public static void applyEdgeToEdgeInsets(final Activity _activity, final boolean _hasDrawer, final boolean _hasBottomNavigation, final View _appBar) {
+                        if (Build.VERSION.SDK_INT < 35 || _activity == null) return;
+                        ViewGroup _content = _activity.findViewById(android.R.id.content);
+                        if (_content == null) return;
+                        View _insetsRoot = _content.getChildAt(0);
+                        if (_insetsRoot == null) return;
+                        final View _insetsTarget = _hasDrawer && _insetsRoot instanceof ViewGroup ? ((ViewGroup) _insetsRoot).getChildAt(0) : _insetsRoot;
+                        final View _insetsDrawer = _hasDrawer && _insetsRoot instanceof ViewGroup ? ((ViewGroup) _insetsRoot).getChildAt(1) : null;
+                        if (_insetsTarget == null) return;
+                        final int[] _appliedInsets = {0, 0, 0, 0};
+                        final int[] _appliedDrawerInsets = {0, 0};
+                        final int[] _appliedAppBarTop = {0};
+                        _insetsRoot.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                            @Override
+                            public WindowInsets onApplyWindowInsets(View _v, WindowInsets _insets) {
+                                Insets _sys = _insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                                int _l = _sys.left;
+                                int _t = _appBar != null ? 0 : _sys.top;
+                                int _r = _sys.right;
+                                int _b;
+                                if (_hasBottomNavigation) {
+                                    int _imeB = _insets.getInsets(WindowInsets.Type.ime()).bottom;
+                                    int _navB = _insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                                    _b = Math.max(0, _imeB - _navB);
+                                } else {
+                                    _b = _sys.bottom;
+                                }
+                                _insetsTarget.setPadding(
+                                        _insetsTarget.getPaddingLeft() - _appliedInsets[0] + _l,
+                                        _insetsTarget.getPaddingTop() - _appliedInsets[1] + _t,
+                                        _insetsTarget.getPaddingRight() - _appliedInsets[2] + _r,
+                                        _insetsTarget.getPaddingBottom() - _appliedInsets[3] + _b
+                                );
+                                _appliedInsets[0] = _l;
+                                _appliedInsets[1] = _t;
+                                _appliedInsets[2] = _r;
+                                _appliedInsets[3] = _b;
+                                if (_appBar != null) {
+                                    _appBar.setPadding(_appBar.getPaddingLeft(), _appBar.getPaddingTop() - _appliedAppBarTop[0] + _sys.top, _appBar.getPaddingRight(), _appBar.getPaddingBottom());
+                                    _appliedAppBarTop[0] = _sys.top;
+                                }
+                                if (_insetsDrawer != null) {
+                                    _insetsDrawer.setPadding(_insetsDrawer.getPaddingLeft(), _insetsDrawer.getPaddingTop() - _appliedDrawerInsets[0] + _sys.top, _insetsDrawer.getPaddingRight(), _insetsDrawer.getPaddingBottom() - _appliedDrawerInsets[1] + _sys.bottom);
+                                    _appliedDrawerInsets[0] = _sys.top;
+                                    _appliedDrawerInsets[1] = _sys.bottom;
+                                }
+                                return _insets;
+                            }
+                        });
                     }
                 }
                 """);

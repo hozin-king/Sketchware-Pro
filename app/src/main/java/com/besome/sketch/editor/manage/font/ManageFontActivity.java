@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -17,34 +18,17 @@ import java.lang.ref.WeakReference;
 
 import a.a.a.MA;
 import a.a.a.Np;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageFontBinding;
 
 public class ManageFontActivity extends BaseAppCompatActivity {
 
-    public ImportFontFragment projectFontsFragment;
-    public FontManagerFragment collectionFontsFragment;
+    public ProjectFontsFragment projectFontsFragment;
+    public CollectionFontsFragment collectionFontsFragment;
     public ManageFontBinding binding;
     private String sc_id;
-
-    @Override
-    public void onBackPressed() {
-        if (projectFontsFragment.isSelecting) {
-            projectFontsFragment.setSelectingMode(false);
-        } else if (collectionFontsFragment.isSelecting()) {
-            collectionFontsFragment.resetSelection();
-        } else {
-            k();
-            try {
-                new Handler().postDelayed(() -> new SaveAsyncTask(this).execute(), 500L);
-            } catch (Exception e) {
-                h();
-            }
-        }
-
-    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -55,11 +39,30 @@ public class ManageFontActivity extends BaseAppCompatActivity {
 
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         binding.toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
-                onBackPressed();
+            if (!UiUtils.a()) {
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (projectFontsFragment.isSelecting) {
+                    projectFontsFragment.setSelectingMode(false);
+                } else if (collectionFontsFragment.isSelecting()) {
+                    collectionFontsFragment.resetSelection();
+                } else {
+                    k();
+                    try {
+                        new Handler().postDelayed(() -> new SaveAsyncTask(ManageFontActivity.this).execute(), 500L);
+                    } catch (Exception e) {
+                        h();
+                    }
+                }
             }
         });
 
@@ -104,6 +107,7 @@ public class ManageFontActivity extends BaseAppCompatActivity {
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 
@@ -161,9 +165,9 @@ public class ManageFontActivity extends BaseAppCompatActivity {
         public Object instantiateItem(@NonNull ViewGroup container, int position) {
             Fragment fragment = (Fragment) super.instantiateItem(container, position);
             if (position == 0) {
-                projectFontsFragment = (ImportFontFragment) fragment;
+                projectFontsFragment = (ProjectFontsFragment) fragment;
             } else {
-                collectionFontsFragment = (FontManagerFragment) fragment;
+                collectionFontsFragment = (CollectionFontsFragment) fragment;
             }
             return fragment;
         }
@@ -171,7 +175,7 @@ public class ManageFontActivity extends BaseAppCompatActivity {
         @Override
         @NonNull
         public Fragment getItem(int position) {
-            return position == 0 ? new ImportFontFragment() : new FontManagerFragment();
+            return position == 0 ? new ProjectFontsFragment() : new CollectionFontsFragment();
         }
 
         @Override

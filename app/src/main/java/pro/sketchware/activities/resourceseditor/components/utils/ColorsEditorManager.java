@@ -1,6 +1,5 @@
 package pro.sketchware.activities.resourceseditor.components.utils;
 
-import static com.besome.sketch.design.DesignActivity.sc_id;
 import static mod.hey.studios.util.ProjectFile.getDefaultColor;
 
 import android.annotation.SuppressLint;
@@ -29,7 +28,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import a.a.a.lC;
 import a.a.a.wq;
-import a.a.a.yB;
+import a.a.a.MapUtils;
 import pro.sketchware.R;
 import pro.sketchware.SketchApplication;
 import pro.sketchware.activities.resourceseditor.components.models.ColorModel;
@@ -51,8 +50,10 @@ public class ColorsEditorManager {
     private final ArrayList<ColorModel> resColorsNightList = new ArrayList<>();
 
     private final Material3LibraryManager material3LibraryManager;
+    private final String sc_id;
 
-    public ColorsEditorManager() {
+    public ColorsEditorManager(String sc_id) {
+        this.sc_id = sc_id;
         material3LibraryManager = new Material3LibraryManager(sc_id);
         initialize();
     }
@@ -61,7 +62,10 @@ public class ColorsEditorManager {
         String filePath = wq.b(sc_id) + "/files/resource/values/colors.xml";
         String filePathNight = wq.b(sc_id) + "/files/resource/values-night/colors.xml";
         parseColorsXML(resColorsList, FileUtil.readFileIfExist(filePath));
+        boolean prevIsDefaultVariant = isDefaultVariant;
+        isDefaultVariant = false;
         parseColorsXML(resColorsNightList, FileUtil.readFileIfExist(filePathNight));
+        isDefaultVariant = prevIsDefaultVariant;
     }
 
     public ArrayList<ColorModel> getResColorsList() {
@@ -204,7 +208,7 @@ public class ColorsEditorManager {
 
                 if (!missingKeys.isEmpty()) {
                     for (String missingColor : missingKeys) {
-                        String colorHex = String.format("#%06X", yB.a(metadata, defaultColors.get(missingColor), getDefaultColor(defaultColors.get(missingColor))) & 0xffffff);
+                        String colorHex = String.format("#%06X", MapUtils.a(metadata, defaultColors.get(missingColor), getDefaultColor(defaultColors.get(missingColor))) & 0xffffff);
                         ColorModel missingColorModel = new ColorModel(missingColor, colorHex);
                         colorOrderList.add(missingColorModel);
                         hasChanges = true;
@@ -223,7 +227,7 @@ public class ColorsEditorManager {
             }
 
             // Save the updated XML if changes are detected
-            if (hasChanges) {
+            if (hasChanges && isDefaultVariant) {
                 XmlUtil.saveXml(wq.b(sc_id) + "/files/resource/values/colors.xml", convertListToXml(colorList, notesMap));
             }
 

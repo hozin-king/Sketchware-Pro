@@ -41,8 +41,8 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
     private ArrayList<HashMap<String, Object>> filteredData;
 
     public StringsAdapter(ResourcesEditorActivity activity, ArrayList<HashMap<String, Object>> data, HashMap<Integer, String> notesMap) {
-        originalData = new ArrayList<>(data);
-        filteredData = data;
+        this.originalData = data;
+        this.filteredData = data;
         this.activity = activity;
         this.notesMap = notesMap;
     }
@@ -62,8 +62,9 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
         holder.binding.title.setText(key);
         holder.binding.sub.setText(text);
 
-        if (notesMap.containsKey(position)) {
-            holder.binding.tvTitle.setText(notesMap.get(position));
+        int originalPosition = indexOfIdentity(item);
+        if (notesMap.containsKey(originalPosition)) {
+            holder.binding.tvTitle.setText(notesMap.get(originalPosition));
             holder.binding.tvTitle.setVisibility(View.VISIBLE);
         } else {
             holder.binding.tvTitle.setVisibility(View.GONE);
@@ -71,7 +72,9 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
 
         holder.binding.backgroundCard.setOnClickListener(v -> {
             int adapterPosition = holder.getAbsoluteAdapterPosition();
+            if (adapterPosition == RecyclerView.NO_POSITION) return;
             HashMap<String, Object> currentItem = filteredData.get(adapterPosition);
+            int origPos = indexOfIdentity(currentItem);
 
             MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
             ViewStringEditorAddBinding dialogBinding = ViewStringEditorAddBinding.inflate(activity.getLayoutInflater());
@@ -93,27 +96,29 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
             });
             dialogBinding.stringKeyInput.setText((String) currentItem.get("key"));
             dialogBinding.stringValueInput.setText((String) currentItem.get("text"));
-            dialogBinding.stringHeaderInput.setText(notesMap.getOrDefault(adapterPosition, ""));
+            dialogBinding.stringHeaderInput.setText(notesMap.getOrDefault(origPos, ""));
 
             if ("app_name".equals(currentItem.get("key"))) {
                 dialogBinding.stringKeyInput.setEnabled(false);
             }
 
-            dialog.setTitle("Edit string");
-            dialog.setPositiveButton("Save", (d, which) -> {
+            dialog.setTitle(R.string.common_word_edit_string);
+            dialog.setPositiveButton(R.string.common_word_save, (d, which) -> {
                 String keyInput = Objects.requireNonNull(dialogBinding.stringKeyInput.getText()).toString();
                 String valueInput = Objects.requireNonNull(dialogBinding.stringValueInput.getText()).toString();
                 if (keyInput.isEmpty() || valueInput.isEmpty()) {
-                    SketchwareUtil.toast("Please fill in all fields", Toast.LENGTH_SHORT);
+                    SketchwareUtil.toast(Helper.getResString(R.string.common_fill_all_fields), Toast.LENGTH_SHORT);
                     return;
                 }
                 currentItem.put("key", keyInput);
                 currentItem.put("text", valueInput);
                 String note = Objects.requireNonNull(dialogBinding.stringHeaderInput.getText()).toString().trim();
-                if (note.isEmpty()) {
-                    notesMap.remove(adapterPosition);
-                } else {
-                    notesMap.put(adapterPosition, note);
+                if (origPos != -1) {
+                    if (note.isEmpty()) {
+                        notesMap.remove(origPos);
+                    } else {
+                        notesMap.put(origPos, note);
+                    }
                 }
                 notifyItemChanged(adapterPosition);
                 activity.stringsEditor.hasUnsavedChanges = true;
@@ -121,18 +126,31 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
 
             String keyInput = Objects.requireNonNull(dialogBinding.stringKeyInput.getText()).toString();
             if (!keyInput.equals("app_name")) {
-                dialog.setNeutralButton(Helper.getResString(R.string.common_word_delete), (d, which) -> {
+                dialog.setNeutralButton(R.string.common_word_delete, (d, which) -> {
                     if (isXmlStringUsed(key)) {
                         SketchwareUtil.toastError(Helper.getResString(R.string.logic_editor_title_remove_xml_string_error));
                     } else {
                         filteredData.remove(adapterPosition);
+                        if (filteredData != originalData && origPos != -1) {
+                            originalData.remove(origPos);
+                        }
+                        if (origPos != -1) {
+                            notesMap.remove(origPos);
+                            HashMap<Integer, String> reindexedNotes = new HashMap<>();
+                            for (HashMap.Entry<Integer, String> entry : notesMap.entrySet()) {
+                                int keyIndex = entry.getKey();
+                                reindexedNotes.put(keyIndex > origPos ? keyIndex - 1 : keyIndex, entry.getValue());
+                            }
+                            notesMap.clear();
+                            notesMap.putAll(reindexedNotes);
+                        }
                         notifyItemRemoved(adapterPosition);
                         activity.stringsEditor.updateNoContentLayout();
                         activity.stringsEditor.hasUnsavedChanges = true;
                     }
                 });
             }
-            dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
+            dialog.setNegativeButton(R.string.common_word_cancel, null);
             dialog.setView(dialogBinding.getRoot());
             dialog.show();
         });
@@ -143,9 +161,18 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
         return filteredData.size();
     }
 
+    private int indexOfIdentity(HashMap<String, Object> target) {
+        for (int i = 0; i < originalData.size(); i++) {
+            if (originalData.get(i) == target) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public void filter(String query) {
         if (query == null || query.isEmpty()) {
-            filteredData = new ArrayList<>(originalData);
+            filteredData = originalData;
         } else {
             filteredData = new ArrayList<>();
             for (HashMap<String, Object> item : originalData) {

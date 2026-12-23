@@ -1,7 +1,5 @@
 package com.besome.sketch.editor;
 
-import pro.sketchware.R;
-
 import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -41,6 +39,7 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -72,7 +71,6 @@ import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import java.io.File;
@@ -89,7 +87,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import a.a.a.DB;
 import a.a.a.FB;
 import a.a.a.Fx;
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.MA;
 import a.a.a.Mp;
 import a.a.a.NB;
@@ -106,7 +104,7 @@ import a.a.a.eC;
 import a.a.a.jC;
 import a.a.a.jq;
 import a.a.a.kC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.sq;
 import a.a.a.uq;
 import a.a.a.wB;
@@ -148,6 +146,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
     public LogicEditorBinding binding;
     private final Handler handler = new Handler();
+
+    private final ActivityResultLauncher<Intent> makeBlockLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                    Intent data = result.getData();
+                    c(data.getStringExtra("block_name"), data.getStringExtra("block_spec"));
+                }
+            });
     private final int[] v = new int[2];
     private final FirebaseCrashlytics crashlytics = FirebaseCrashlytics.getInstance();
     public ProjectFileBean M;
@@ -205,10 +211,17 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
     private void loadEventBlocks() {
         crashlytics.log("Loading event blocks");
+        // Worker thread only decrypts/fetches the block list; ALL BlockPane and Rs view
+        // construction and mutation (including the o.g next-id counter) runs as a single
+        // UI-thread batch. Previously Rs views were constructed and o.g updated on the
+        // worker thread, racing UI-thread copy/paste actions that also allocate ids.
         ArrayList<BlockBean> eventBlocks = jC.a(scId).a(M.getJavaName(), id + "_" + eventName);
-        if (eventBlocks != null) {
+        if (eventBlocks == null) {
+            return;
+        }
+        runOnUiThread(() -> {
             if (eventBlocks.isEmpty()) {
-                runOnUiThread(() -> e(X));
+                e(X);
             }
 
             boolean needToFindRoot = true;
@@ -220,12 +233,10 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                 Rs b2 = b(next);
                 blockIdsAndBlocks.put((Integer) b2.getTag(), b2);
                 o.g = Math.max(o.g, (Integer) b2.getTag() + 1);
-                runOnUiThread(() -> {
-                    o.a(b2, 0, 0);
-                    b2.setOnTouchListener(this);
-                });
+                o.a(b2, 0, 0);
+                b2.setOnTouchListener(this);
                 if (needToFindRoot) {
-                    runOnUiThread(() -> o.getRoot().b(b2));
+                    o.getRoot().b(b2);
                     needToFindRoot = false;
                 }
             }
@@ -245,30 +256,35 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                         runOnUiThread(() -> block.b(nextBlock));
                     }
                     for (int i = 0; i < next2.parameters.size(); i++) {
+                        if (i >= block.V.size()) break;
                         String parameter = next2.parameters.get(i);
                         if (parameter != null && !parameter.isEmpty()) {
                             if (parameter.charAt(0) == '@') {
                                 Rs parameterBlock = blockIdsAndBlocks.get(Integer.valueOf(parameter.substring(1)));
                                 if (parameterBlock != null) {
                                     int finalI = i;
-                                    runOnUiThread(() -> block.a((Ts) block.V.get(finalI), parameterBlock));
+                                    runOnUiThread(() -> {
+                                        if (block.V.get(finalI) instanceof Ts ts) {
+                                            block.a(ts, parameterBlock);
+                                        }
+                                    });
                                 }
                             } else {
                                 int finalI = i;
                                 runOnUiThread(() -> {
-                                    ((Ss) block.V.get(finalI)).setArgValue(parameter);
-                                    block.m();
+                                    if (block.V.get(finalI) instanceof Ss ss) {
+                                        ss.setArgValue(parameter);
+                                        block.m();
+                                    }
                                 });
                             }
                         }
                     }
                 }
             }
-            runOnUiThread(() -> {
-                o.getRoot().k();
-                o.b();
-            });
-        }
+            o.getRoot().k();
+            o.b();
+        });
     }
 
     private void redo() {
@@ -413,9 +429,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                     if (!o.b(Helper.getText(radioButton))) {
                         if (!jC.a(scId).b(M.getJavaName(), Helper.getText(radioButton), id + "_" + eventName)) {
                             l(Helper.getText(radioButton));
+                            // list was not used anywhere and has been removed successfully
+                            v.dismiss();
+                            return;
                         }
+                        Toast.makeText(this, R.string.logic_editor_message_currently_used_list, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.logic_editor_message_currently_used_list, Toast.LENGTH_SHORT).show();
                     }
-                    Toast.makeText(this, R.string.logic_editor_message_currently_used_list, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 i++;
@@ -446,9 +467,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                     if (!o.c(Helper.getText(radioButton))) {
                         if (!jC.a(scId).c(M.getJavaName(), Helper.getText(radioButton), id + "_" + eventName)) {
                             m(Helper.getText(radioButton));
+                            // variable was not used anywhere and has been removed successfully
+                            v.dismiss();
+                            return;
                         }
+                        Toast.makeText(this, R.string.logic_editor_message_currently_used_variable, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.logic_editor_message_currently_used_variable, Toast.LENGTH_SHORT).show();
                     }
-                    Toast.makeText(this, R.string.logic_editor_message_currently_used_variable, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 i++;
@@ -631,7 +657,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                 String parameter = block.parameters.get(j);
                 if (parameter != null && !parameter.isEmpty() && parameter.charAt(0) == '@') {
                     int parameterId = Integer.parseInt(parameter.substring(1));
-                    int parameterAsBlockId = hashMap.containsKey(parameterId) ? hashMap.get(parameterId) : 0;
+                    int parameterAsBlockId = hashMap.containsKey(parameterId) ? hashMap.get(parameterId) : -1;
                     if (parameterAsBlockId >= 0) {
                         block.parameters.set(j, '@' + String.valueOf(parameterAsBlockId));
                     } else {
@@ -832,13 +858,16 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
             for (int i = 0; i < blockBean.parameters.size(); i++) {
                 String parameter = blockBean.parameters.get(i);
+                // V is rebuilt from the CURRENT spec; a spec edited after saving (fewer
+                // tokens than persisted parameters) must not index out of bounds.
+                if (i >= block.V.size()) break;
                 if (parameter != null) {
                     if (!parameter.isEmpty() && parameter.charAt(0) == '@') {
                         int blockId = Integer.parseInt(parameter.substring(1));
                         if (blockId > 0) {
                             Rs parameterBlock = o.a(blockId);
-                            if (parameterBlock != null) {
-                                block.a((Ts) block.V.get(i), parameterBlock);
+                            if (parameterBlock != null && block.V.get(i) instanceof Ts ts) {
+                                block.a(ts, parameterBlock);
                             }
                         }
                     } else {
@@ -846,15 +875,25 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                             String javaName = M.getJavaName();
                             String xmlName = M.getXmlName();
                             if (eventName.equals("onBindCustomView")) {
+                                String drawerPrefix = "_drawer_";
+                                String lookupId = id.startsWith(drawerPrefix) ? id.substring(drawerPrefix.length()) : id;
                                 var eC = jC.a(scId);
-                                var view = eC.c(xmlName, id);
+                                // Drawer-view events carry a "_drawer_" prefix on the id (namespaced
+                                // logic keys); strip it for view lookups. Resolve in the layout the
+                                // event belongs to first, so a same-named main-layout widget can't
+                                // shadow the drawer widget.
+                                var view = id.startsWith(drawerPrefix)
+                                        ? eC.c("_drawer_" + xmlName, lookupId)
+                                        : eC.c(xmlName, lookupId);
                                 if (view == null) {
-                                    // Event is of a Drawer View
-                                    view = eC.c("_drawer_" + xmlName, id);
+                                    // Fall back to the other layout for legacy raw-id drawer events.
+                                    view = eC.c(id.startsWith(drawerPrefix) ? xmlName : "_drawer_" + xmlName, lookupId);
                                 }
-                                String customView = view.customView;
-                                if (customView != null) {
-                                    xmlName = ProjectFileBean.getXmlName(customView);
+                                if (view != null) {
+                                    String customView = view.customView;
+                                    if (customView != null) {
+                                        xmlName = ProjectFileBean.getXmlName(customView);
+                                    }
                                 }
                             }
 
@@ -1334,7 +1373,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setTitle(R.string.logic_editor_title_enter_string_value);
         PropertyPopupInputTextBinding dialogBinding = PropertyPopupInputTextBinding.inflate(getLayoutInflater());
-        dialogBinding.tiInput.setHint(getString(R.string.property_hint_enter_value));
+        dialogBinding.tiInput.setHint(R.string.property_hint_enter_value);
         EditText editText = dialogBinding.edInput;
         editText.setSingleLine(true);
         editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
@@ -1381,13 +1420,18 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         if (fontName.equalsIgnoreCase("default_font")) {
             typeface = Typeface.DEFAULT;
         } else {
-            try {
-                typeface = Typeface.createFromFile(jC.d(scId).d(fontName));
-            } catch (RuntimeException e) {
-                crashlytics.log("Loading font preview");
-                crashlytics.recordException(e);
+            String fontPath = jC.d(scId).d(fontName);
+            File fontFile = fontPath != null ? new File(fontPath) : null;
+            if (fontFile != null && fontFile.exists() && fontFile.length() > 0) {
+                try {
+                    typeface = Typeface.createFromFile(fontFile);
+                } catch (Exception e) {
+                    typeface = Typeface.DEFAULT;
+                    preview.setText(R.string.logic_editor_couldnt_load_font);
+                }
+            } else {
                 typeface = Typeface.DEFAULT;
-                preview.setText("Couldn't load font");
+                preview.setText(R.string.logic_editor_couldnt_load_font);
             }
         }
 
@@ -1478,9 +1522,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setTitle(R.string.logic_editor_title_enter_data_value);
         PropertyPopupInputIntentDataBinding dialogBinding = PropertyPopupInputIntentDataBinding.inflate(getLayoutInflater());
-        dialogBinding.tvDescIntentUsage.setText(getString(R.string.property_description_component_intent_usage));
+        dialogBinding.tvDescIntentUsage.setText(R.string.property_description_component_intent_usage);
         EditText editText = dialogBinding.edInput;
-        dialogBinding.tiInput.setHint(getString(R.string.property_hint_enter_value));
+        dialogBinding.tiInput.setHint(R.string.property_hint_enter_value);
         editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editText.setText(ss.getArgValue().toString());
         dialog.setView(dialogBinding.getRoot());
@@ -1544,9 +1588,15 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
         if (eventName.equals("onBindCustomView")) {
             var eC = jC.a(scId);
-            var view = eC.c(xmlName, id);
+            // Drawer-view events carry a "_drawer_" prefix on the id (namespaced logic keys).
+            // Resolve in the layout the event belongs to first; legacy raw-id events fall back.
+            boolean isDrawerEvent = id.startsWith("_drawer_");
+            String lookupId = isDrawerEvent ? id.substring("_drawer_".length()) : id;
+            var view = isDrawerEvent
+                    ? eC.c("_drawer_" + xmlName, lookupId)
+                    : eC.c(xmlName, lookupId);
             if (view == null) {
-                view = eC.c("_drawer_" + xmlName, id);
+                view = eC.c(isDrawerEvent ? xmlName : "_drawer_" + xmlName, lookupId);
             }
             if (view != null && view.customView != null) {
                 xmlName = ProjectFileBean.getXmlName(view.customView);
@@ -1580,7 +1630,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         }
 
         dialog.setView(dialogBinding.getRoot());
-        dialog.setNeutralButton("Code Editor", (v, which) -> {
+        dialog.setNeutralButton(R.string.common_word_code_editor, (v, which) -> {
             AsdDialog editor = new AsdDialog(this);
             editor.setContent(ss.getArgValue().toString());
             editor.show();
@@ -1625,7 +1675,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
             layoutParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             layoutParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
             layoutParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-            layoutParams.topMargin = GB.a((Context) this);
+            layoutParams.topMargin = DeviceUtils.a((Context) this);
             orientation = LinearLayout.HORIZONTAL;
         } else {
             K.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) wB.a(this, 240.0f)));
@@ -1816,7 +1866,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
     public void n(String str) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(R.string.logic_block_favorites_delete_title);
+        dialog.setTitle(R.string.view_widget_favorites_delete_title);
         dialog.setMessage(R.string.logic_block_favorites_delete_message);
         dialog.setPositiveButton(R.string.common_word_delete, (v, which) -> {
             Mp.h().a(str, true);
@@ -1838,38 +1888,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
     }
 
     @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-
-        if (resultCode == Activity.RESULT_OK) {
-            if (requestCode == 222) {
-                c(data.getStringExtra("block_name"), data.getStringExtra("block_spec"));
-            } else if (requestCode == 224) {
-                a(7, 0xff2ca5e2);
-            }
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (ia) {
-            g(false);
-            return;
-        }
-        if (X) {
-            e(false);
-            return;
-        }
-        k();
-        if (!p()) {
-            return;
-        }
-        L();
-    }
-
-    @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             Object tag = v.getTag();
             if (tag != null) {
                 if (tag.equals("variableAdd")) {
@@ -1887,7 +1907,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                     intent.putExtra("sc_id", scId);
                     intent.putExtra("project_file", M);
                     intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                    startActivityForResult(intent, 222);
+                    makeBlockLauncher.launch(intent);
                 } else if (tag.equals("componentAdd")) {
                     AddComponentBottomSheet addComponentBottomSheet = AddComponentBottomSheet.newInstance(scId, M, () -> a(7, 0xff2ca5e2));
                     addComponentBottomSheet.show(getSupportFragmentManager(), null);
@@ -1923,6 +1943,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         }
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
         Parcelable parcelable;
         if (savedInstanceState == null) {
@@ -1942,8 +1963,26 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         Toolbar toolbar = binding.toolbar;
         setSupportActionBar(toolbar);
         toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
-                onBackPressed();
+            if (!UiUtils.a()) {
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (ia) {
+                    g(false);
+                    return;
+                }
+                if (X) {
+                    e(false);
+                    return;
+                }
+                k();
+                if (!p()) {
+                    return;
+                }
+                L();
             }
         });
         G = new DB(this, "P12").a("P12I0", true);
@@ -2005,9 +2044,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         if (eventName.equals("moreBlock")) {
             title = getString(R.string.root_spec_common_define) + " " + ReturnMoreblockManager.getLogicEditorTitle(jC.a(scId).b(M.getJavaName(), id));
         } else if (id.equals("_fab")) {
-            title = xB.b().a(this, "fab", eventName);
+            title = xB.getEventTitle(this, "fab", eventName);
         } else {
-            title = xB.b().a(this, id, eventName);
+            title = xB.getEventTitle(this, id, eventName);
         }
         String e1 = title;
 
@@ -2503,9 +2542,16 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
     public void z() {
         O.a();
-        for (BlockCollectionBean next : Mp.h().f()) {
-            O.a(next.name, next.blocks).setOnTouchListener(this);
-        }
+        Executors.newSingleThreadExecutor().execute(() -> {
+            ArrayList<BlockCollectionBean> collections = Mp.h().f();
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    for (BlockCollectionBean next : collections) {
+                        O.a(next.name, next.blocks).setOnTouchListener(this);
+                    }
+                }
+            });
+        });
     }
 
     private static class ProjectSaver extends MA {

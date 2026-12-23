@@ -138,7 +138,7 @@ public class ColorsEditor extends Fragment {
         defaultColors.put("colorControlHighlight", ProjectFile.COLOR_CONTROL_HIGHLIGHT);
         defaultColors.put("colorControlNormal", ProjectFile.COLOR_CONTROL_NORMAL);
 
-        colorsEditorManager = new ColorsEditorManager();
+        colorsEditorManager = new ColorsEditorManager(activity.sc_id);
         colorsEditorManager.defaultColors = defaultColors;
     }
 
@@ -156,10 +156,10 @@ public class ColorsEditor extends Fragment {
             dialogBinding.colorPreview.setBackgroundColor(PropertiesUtil.parseColor(colorsEditorManager.getColorValue(activity.getApplicationContext(), colorModel.getColorValue(), 3, isNightVariant)));
             dialogBinding.importantNote.setVisibility(defaultColors.containsKey(colorModel.getColorName()) ? View.VISIBLE : View.GONE);
 
-            dialog.setTitle("Edit color");
+            dialog.setTitle(R.string.common_word_edit_color);
 
         } else {
-            dialog.setTitle("Create new color");
+            dialog.setTitle(R.string.title_create_new_color);
             dialogBinding.colorPreview.setBackgroundColor(0xFFFFFF);
         }
 
@@ -181,7 +181,7 @@ public class ColorsEditor extends Fragment {
             public void afterTextChanged(Editable s) {
                 String value = s.toString();
                 if (value.startsWith("#") && !PropertiesUtil.isHexColor(value)) {
-                    dialogBinding.colorValueInputLayout.setError("Invalid HEX color");
+                    dialogBinding.colorValueInputLayout.setError(Helper.getResString(R.string.colors_editor_invalid_hex_color));
                     return;
                 }
                 dialogBinding.colorValueInput.setError(null);
@@ -205,18 +205,18 @@ public class ColorsEditor extends Fragment {
             }
         });
 
-        dialog.setPositiveButton("Save", (v1, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v1, which) -> {
             String key = Objects.requireNonNull(dialogBinding.colorKeyInput.getText()).toString();
             String value = Objects.requireNonNull(dialogBinding.colorValueInput.getText()).toString();
 
             if (key.isEmpty() || value.isEmpty()) {
-                SketchwareUtil.toastError("Please fill in all fields", Toast.LENGTH_SHORT);
+                SketchwareUtil.toastError(Helper.getResString(R.string.common_fill_all_fields), Toast.LENGTH_SHORT);
                 return;
             }
 
             if (value.startsWith("#")) {
                 if (!PropertiesUtil.isHexColor(value)) {
-                    SketchwareUtil.toastError("Please enter a valid HEX color");
+                    SketchwareUtil.toastError(Helper.getResString(R.string.colors_editor_enter_valid_hex_color));
                     return;
                 }
             }
@@ -231,7 +231,7 @@ public class ColorsEditor extends Fragment {
                 } else {
                     notesMap.put(position, headerInput);
                 }
-                adapter.notifyItemChanged(position);
+                adapter.refreshFilter();
 
             } else {
                 addColor(key, value, Objects.requireNonNull(dialogBinding.stringHeaderInput.getText()).toString());
@@ -259,17 +259,16 @@ public class ColorsEditor extends Fragment {
         });
 
         if (colorModel != null && !defaultColors.containsKey(colorModel.getColorName())) {
-            dialog.setNeutralButton("Delete", (v1, which) -> {
+            dialog.setNeutralButton(R.string.common_word_delete, (v1, which) -> {
                 colorList.remove(position);
-                adapter.notifyItemRemoved(position);
-                adapter.notifyItemRangeChanged(position, colorList.size());
+                adapter.refreshFilter();
                 updateNoContentLayout();
                 hasUnsavedChanges = true;
                 v1.dismiss();
             });
         }
 
-        dialog.setNegativeButton(getString(R.string.cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.setView(dialogBinding.getRoot());
         dialog.show();
     }
@@ -278,7 +277,7 @@ public class ColorsEditor extends Fragment {
         ColorModel newItem = new ColorModel(name, value);
         for (int i = 0; i < colorList.size(); i++) {
             if (colorList.get(i).getColorName().equals(name)) {
-                SketchwareUtil.toastError("\"" + name + "\" is already exist");
+                SketchwareUtil.toastError(Helper.getResString(R.string.common_already_exists_quoted, name));
                 return;
             }
         }

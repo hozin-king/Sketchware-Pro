@@ -8,6 +8,8 @@ import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.util.TypedValue;
@@ -60,10 +62,23 @@ public class SketchwareUtil {
      * @param length  The toast's length, either {@link Toast#LENGTH_SHORT} or {@link Toast#LENGTH_LONG}
      */
     public static void toast(String message, int length) {
-        try {
-            bB.a(getContext(), message, length).show();
-        } catch (RuntimeException e) {
-            LogUtil.e("SketchwareUtil", "Failed to toast regular message, " + "Toast's message was: \"" + message + "\"", e);
+        runOnMainThread(() -> {
+            try {
+                bB.a(getContext(), message, length).show();
+            } catch (RuntimeException e) {
+                LogUtil.e("SketchwareUtil", "Failed to toast regular message, " + "Toast's message was: \"" + message + "\"", e);
+            }
+        });
+    }
+
+    /**
+     * Toasts can only be shown on a thread with a Looper, so e.g. build threads need to hop to the main thread.
+     */
+    private static void runOnMainThread(Runnable runnable) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runnable.run();
+        } else {
+            new Handler(Looper.getMainLooper()).post(runnable);
         }
     }
 
@@ -83,11 +98,13 @@ public class SketchwareUtil {
      * @param length  The toast's length, either {@link Toast#LENGTH_SHORT} or {@link Toast#LENGTH_LONG}
      */
     public static void toastError(String message, int length) {
-        try {
-            bB.b(getContext(), message, length).show();
-        } catch (RuntimeException e) {
-            LogUtil.e("SketchwareUtil", "Failed to toast regular message, " + "Toast's message was: \"" + message + "\"", e);
-        }
+        runOnMainThread(() -> {
+            try {
+                bB.b(getContext(), message, length).show();
+            } catch (RuntimeException e) {
+                LogUtil.e("SketchwareUtil", "Failed to toast regular message, " + "Toast's message was: \"" + message + "\"", e);
+            }
+        });
     }
 
     /**
@@ -131,19 +148,24 @@ public class SketchwareUtil {
 
     public static void copySafDocumentToTempFile(Uri document, Activity context, String tempFileExtension, Consumer<File> tempFileConsumer, Consumer<IOException> exceptionHandler) {
         new Thread(() -> {
-            try (ParcelFileDescriptor parcelFileDescriptor = context.getContentResolver().openFileDescriptor(document, "r"); FileInputStream inputStream = new FileInputStream(parcelFileDescriptor.getFileDescriptor())) {
-                File temporaryFile = File.createTempFile("document", "." + tempFileExtension);
-                try (FileOutputStream outputStream = new FileOutputStream(temporaryFile); BufferedOutputStream bufferedOutputStream = new BufferedOutputStream(outputStream)) {
-                    byte[] buffer = new byte[4096];
-                    int length;
-                    while ((length = inputStream.read(buffer)) > 0) {
-                        bufferedOutputStream.write(buffer, 0, length);
-                    }
+            try (ParcelFileDescriptor parcelFileDescriptor = context.getContentResolver().openFileDescriptor(document, "r")) {
+                if (parcelFileDescriptor == null) {
+                    throw new IOException("Failed to open file descriptor for " + document);
                 }
+                try (FileInputStream inputStream = new FileInputStream(parcelFileDescriptor.getFileDescriptor())) {
+                    File temporaryFile = File.createTempFile("document", "." + tempFileExtension);
+                    try (FileOutputStream outputStream = new FileOutputStream(temporaryFile); BufferedOutputStream bufferedOutputStream = new BufferedOutputStream(outputStream)) {
+                        byte[] buffer = new byte[4096];
+                        int length;
+                        while ((length = inputStream.read(buffer)) > 0) {
+                            bufferedOutputStream.write(buffer, 0, length);
+                        }
+                    }
 
-                context.runOnUiThread(() -> tempFileConsumer.accept(temporaryFile));
+                    context.runOnUiThread(() -> tempFileConsumer.accept(temporaryFile));
+                }
             } catch (IOException e) {
-                exceptionHandler.accept(e);
+                context.runOnUiThread(() -> exceptionHandler.accept(e));
             }
         }).start();
     }
@@ -154,23 +176,23 @@ public class SketchwareUtil {
     public static void showFailedToParseJsonDialog(Activity context, File json, String componentLabel, Consumer<Void> afterRenameLogic) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(context);
         dialog.setIcon(R.drawable.break_warning_96_red);
-        dialog.setTitle("Couldn't get " + componentLabel);
-        dialog.setMessage("Failed to parse " + componentLabel + " from file " + json + ". Fix by renaming old file to " + json.getName() + ".bak? " + "If not, no " + componentLabel + " will be used.");
-        dialog.setPositiveButton("Rename", (v, which) -> {
+        dialog.setTitle(Helper.getResString(R.string.common_couldnt_get, componentLabel));
+        dialog.setMessage(Helper.getResString(R.string.common_failed_to_parse_json, componentLabel, json, json.getName()));
+        dialog.setPositiveButton(R.string.assets_manager_rename, (v, which) -> {
             FileUtil.renameFile(json.getAbsolutePath(), json.getAbsolutePath() + ".bak");
             afterRenameLogic.accept(null);
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
     public static void showAnErrorOccurredDialog(Activity activity, String errorMessage) {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity);
-        builder.setTitle(Helper.getResString(R.string.common_error_an_error_occurred));
+        builder.setTitle(R.string.common_error_an_error_occurred);
         builder.setIcon(R.drawable.ic_mtrl_warning);
         builder.setMessage(errorMessage);
-        builder.setPositiveButton("Okay", null);
+        builder.setPositiveButton(R.string.common_word_ok, null);
         builder.show();
     }
 
@@ -182,9 +204,9 @@ public class SketchwareUtil {
                     int _count1 = Integer.valueOf(_compareMap1.get(key).toString());
                     int _count2 = Integer.valueOf(_compareMap2.get(key).toString());
                     if (ascending) {
-                        return _count1 < _count2 ? -1 : _count1 < _count2 ? 1 : 0;
+                        return _count1 < _count2 ? -1 : _count1 > _count2 ? 1 : 0;
                     } else {
-                        return _count1 > _count2 ? -1 : _count1 > _count2 ? 1 : 0;
+                        return _count1 > _count2 ? -1 : _count1 < _count2 ? 1 : 0;
                     }
                 } else {
                     if (ascending) {

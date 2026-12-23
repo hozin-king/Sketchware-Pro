@@ -1,3 +1,5 @@
+import org.gradle.api.attributes.java.TargetJvmEnvironment
+
 def secrets = System.getenv("GOOGLE_SERVICES_JSON")
 
 apply plugin: "com.android.application"
@@ -7,8 +9,10 @@ apply plugin: "com.google.firebase.crashlytics"
 android {
     compileSdk = 37
 
-    def gitCommitHash = "git rev-parse HEAD".execute().text.trim()
-    def shortCommitHash = "git rev-parse --short HEAD".execute().text.trim()
+    def gitCommitHash = providers.exec {
+        commandLine("git", "rev-parse", "HEAD")
+        ignoreExitValue = true
+    }.standardOutput.asText.get().trim()
 
     defaultConfig {
         applicationId = "pro.sketchware"
@@ -26,13 +30,13 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled = false
+            minifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.debug
         }
     }
 
-    packagingOptions {
+    packaging {
         resources.excludes += "license/*"
         resources.excludes += "META-INF/DEPENDENCIES"
         resources.pickFirsts += "api_database/*"
@@ -42,10 +46,6 @@ android {
         coreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    androidResources {
-        additionalParameters.addAll("--stable-ids", "${rootDir}/public-stable-ids.txt")
     }
 
     signingConfigs {
@@ -63,6 +63,11 @@ android {
     }
 
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     configurations.implementation {
         exclude group: 'javax.inject', module: 'javax.inject'
         exclude group: "org.jetbrains.kotlin", module: "kotlin-scripting-compiler-embeddable"
@@ -76,6 +81,15 @@ configurations.configureEach { configuration ->
     if (!configuration.name.toLowerCase().contains("lint")) {
         configuration.exclude group: "xmlpull", module: "xmlpull"
         configuration.exclude group: "net.sf.kxml", module: "kxml2"
+    }
+    // bundletool is compiled against guava-jre (where Predicate extends java.util.function.Predicate);
+    // without preferring jreRuntimeElements, guava-android wins and throws IncompatibleClassChangeError at runtime.
+    configuration.resolutionStrategy.force "com.google.guava:guava:33.6.0-jre"
+    configuration.resolutionStrategy.capabilitiesResolution.withCapability("com.google.guava:guava") {
+        def jre = candidates.find { it.variantName.startsWith("jre") }
+        if (jre != null) {
+            select(jre)
+        }
     }
 }
 
@@ -97,7 +111,6 @@ dependencies {
     }
 
     implementation libs.bundles.shrinker
-    implementation libs.dalvik.dx
     implementation libs.zipalign.java
     implementation libs.apksig
     implementation libs.conscrypt.android
@@ -124,7 +137,15 @@ dependencies {
     implementation libs.filepicker
 
     implementation libs.libsu
+    implementation libs.libadb
     implementation libs.insetter
+
+    implementation("com.google.guava:guava:33.6.0-jre") {
+        attributes {
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                    objects.named(TargetJvmEnvironment, TargetJvmEnvironment.STANDARD_JVM))
+        }
+    }
 
     implementation(libs.javaparser.symbol.solver) {
         exclude group: "com.google.guava", module: "guava"

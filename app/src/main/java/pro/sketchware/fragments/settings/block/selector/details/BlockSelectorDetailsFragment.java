@@ -70,10 +70,10 @@ public class BlockSelectorDetailsFragment extends qA {
         configureToolbar(binding.toolbar);
 
         adapter = new BlockSelectorDetailsAdapter(
-                (selector, indexA) -> showActionsDialog(indexA)
+                (item, indexA) -> showActionsDialog(item, indexA)
         );
 
-        adapter.submitList(selectors.get(index).getData());
+        adapter.submitList(new ArrayList<>(selectors.get(index).getData()));
         binding.list.setAdapter(adapter);
 
         binding.createNew.setOnClickListener(v -> showCreateEditDialog(false, 0));
@@ -124,14 +124,14 @@ public class BlockSelectorDetailsFragment extends qA {
 
     private void showCreateEditDialog(boolean isEdit, int indexA) {
         DialogAddCustomActivityBinding dialogBinding = DialogAddCustomActivityBinding.inflate(LayoutInflater.from(requireContext()));
-        dialogBinding.activityNameInputLayout.setHint(R.string.myprojects_settings_version_control_title_name);
+        dialogBinding.activityNameInputLayout.setHint(R.string.common_word_name);
         if (isEdit) {
             dialogBinding.activityNameInput.setText(selectors.get(index).getData().get(indexA));
         }
 
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
-        dialog.setTitle("New Selector Item");
-        dialog.setPositiveButton("Create", (v, which) -> {
+        dialog.setTitle(R.string.title_new_selector_item);
+        dialog.setPositiveButton(R.string.common_word_create, (v, which) -> {
             String newItem = Helper.getText(dialogBinding.activityNameInput);
             if (newItem != null && !newItem.isEmpty()) {
                 if (!isEdit) {
@@ -140,25 +140,31 @@ public class BlockSelectorDetailsFragment extends qA {
                     selectors.get(index).getData().set(indexA, newItem);
                 }
                 saveAll();
-                adapter.notifyDataSetChanged();
+                submitData();
             }
             v.dismiss();
         });
-        dialog.setNegativeButton("Cancel", null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.setView(dialogBinding.getRoot());
         dialog.show();
     }
 
-    private void showActionsDialog(int indexA) {
+    private void showActionsDialog(String item, int indexA) {
+        var data = selectors.get(index).getData();
+        int idx = (item == null) ? -1
+                : (indexA >= 0 && indexA < data.size() && item.equals(data.get(indexA))) ? indexA
+                : data.indexOf(item);
+        if (idx == -1)
+            return;
         DialogSelectorActionsBinding dialogBinding = DialogSelectorActionsBinding.inflate(LayoutInflater.from(requireContext()));
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity()).create();
-        dialog.setTitle("Actions");
+        dialog.setTitle(R.string.common_word_actions);
         dialog.setView(dialogBinding.getRoot());
 
         dialogBinding.edit.setOnClickListener(v -> {
             dialog.dismiss();
-            showCreateEditDialog(true, indexA);
+            showCreateEditDialog(true, idx);
         });
 
         dialogBinding.export.setVisibility(View.GONE);
@@ -166,11 +172,11 @@ public class BlockSelectorDetailsFragment extends qA {
         dialogBinding.delete.setOnClickListener(v -> {
             dialog.dismiss();
             showConfirmationDialog(
-                    "Are you sure you want to delete this Selector Item?",
+                    Helper.getResString(R.string.block_selector_confirm_delete_selector_item),
                     confirmDialog -> {
-                        selectors.get(index).getData().remove(indexA);
+                        data.remove(idx);
                         saveAll();
-                        adapter.notifyDataSetChanged();
+                        submitData();
                         confirmDialog.dismiss();
                     },
                     DialogInterface::dismiss
@@ -182,17 +188,21 @@ public class BlockSelectorDetailsFragment extends qA {
 
     private void showConfirmationDialog(String message, OnDialogClickListener onConfirm, OnDialogClickListener onCancel) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
-        dialog.setTitle("Attention");
+        dialog.setTitle(R.string.common_word_attention);
         dialog.setMessage(message);
-        dialog.setPositiveButton("Yes", (v, which) -> onConfirm.onClick(v));
-        dialog.setNegativeButton("Cancel", (v, which) -> onCancel.onClick(v));
+        dialog.setPositiveButton(R.string.common_word_yes, (v, which) -> onConfirm.onClick(v));
+        dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> onCancel.onClick(v));
 
         dialog.show();
     }
 
     private void saveAll() {
         FileUtil.writeFile(BlockSelectorConsts.BLOCK_SELECTORS_FILE.getAbsolutePath(), getGson().toJson(selectors));
-        SketchwareUtil.toast("Saved!");
+        SketchwareUtil.toast(Helper.getResString(R.string.block_selector_saved_excl));
+    }
+
+    private void submitData() {
+        adapter.submitList(new ArrayList<>(selectors.get(index).getData()), adapter::refreshItemBackgrounds);
     }
 
     @Override

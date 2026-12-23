@@ -44,12 +44,10 @@ public class ImageFactory {
         Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Drawable background = view.getBackground();
-        if (background != null) {
-            background.draw(canvas);
-        } else {
+        if (background == null) {
             canvas.drawColor(-1);
-            view.draw(canvas);
         }
+        view.draw(canvas);
         return bitmap;
     }
 }

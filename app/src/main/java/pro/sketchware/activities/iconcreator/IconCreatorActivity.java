@@ -19,6 +19,8 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 import androidx.exifinterface.media.ExifInterface;
@@ -36,6 +38,7 @@ import java.io.IOException;
 import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.Objects;
+import java.util.concurrent.Executors;
 
 import a.a.a.HB;
 import a.a.a.iB;
@@ -69,6 +72,70 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
     private String iconFilePath;
     private String texturesFilePath;
     private Bitmap appIconBitmap;
+
+    private final ActivityResultLauncher<Intent> pickIconLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (data == null) {
+                    SketchwareUtil.toastError(Helper.getResString(R.string.icon_creator_received_invalid_data));
+                    return;
+                }
+                Uri uri = data.getData();
+                if (result.getResultCode() == RESULT_OK && uri != null) {
+                    String resolvedPath = HB.a(getApplicationContext(), uri);
+                    if (resolvedPath == null) {
+                        SketchwareUtil.toastError("Failed to resolve selected image");
+                        return;
+                    }
+                    iconFilePath = resolvedPath;
+                    appIconBitmap = null;
+                    Bitmap bitmap = iB.a(iconFilePath, 96, 96);
+                    try {
+                        int attributeInt = new ExifInterface(iconFilePath).getAttributeInt("Orientation", -1);
+                        Bitmap newBitmap = iB.a(bitmap, attributeInt != 3 ? attributeInt != 6 ? attributeInt != 8 ? 0 : 270 : 90 : 180);
+                        BitmapDrawable bd = new BitmapDrawable(getResources(), newBitmap);
+                        binding.appIcoImg.setBackground(bd);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> pickCroppedIconLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (data == null) {
+                    SketchwareUtil.toastError(Helper.getResString(R.string.icon_creator_received_invalid_data));
+                    return;
+                }
+                Bundle extras = data.getExtras();
+                if (result.getResultCode() == RESULT_OK && extras != null) {
+                    try {
+                        appIconBitmap = extras.getParcelable("data");
+                        iconFilePath = null;
+                        BitmapDrawable bd = new BitmapDrawable(getResources(), appIconBitmap);
+                        binding.appIcoImg.setBackground(bd);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> pickTextureLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (data == null) {
+                    SketchwareUtil.toastError(Helper.getResString(R.string.icon_creator_received_invalid_data));
+                    return;
+                }
+                Uri uri = data.getData();
+                if (result.getResultCode() == RESULT_OK && uri != null) {
+                    String resolvedPath = HB.a(getApplicationContext(), uri);
+                    if (resolvedPath == null) {
+                        SketchwareUtil.toastError("Failed to resolve selected image");
+                        return;
+                    }
+                    setAppIcoTexture(resolvedPath);
+                }
+            });
 
     private void saveBitmapTo(Bitmap bitmap, String path) {
         FileUtil.makeDir(path.substring(0, path.lastIndexOf(File.separator)));
@@ -197,17 +264,44 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         binding.appIcoItems.setOnClickListener(v -> showCustomIconOptions());
 
         binding.save.setOnClickListener(v -> {
-            Intent intent = new Intent(getApplicationContext(), MyProjectSettingActivity.class);
-            saveChanges();
-            saveIconToRes();
-            intent.putExtra("appIco", captureAppIco(binding.appIcoCard));
-            if (binding.adaptiveCheck.isChecked()) {
-                intent.putExtra("isIconAdaptive", binding.adaptiveCheck.isChecked());
-                saveForegroundToRes();
-            }
+            binding.save.setEnabled(false);
+            k();
 
-            setResult(RESULT_OK, intent);
-            finish();
+            Bitmap appIcoCard = captureAppIco(binding.appIcoCard);
+            boolean isAdaptive = binding.adaptiveCheck.isChecked();
+            Bitmap foreground = isAdaptive ? captureForeground(binding.appIcoItems, eff_score, eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg) : null;
+            Bitmap monochrome = isAdaptive ? captureForeground(binding.appIcoItems, false, false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg) : null;
+            Bitmap background = isAdaptive ? captureAppIco(binding.appIcoBg) : null;
+
+            HashMap<String, Object> data = collectSavedData();
+            String currentTexturesFilePath = texturesFilePath;
+            String currentIconFilePath = iconFilePath;
+            Bitmap currentAppIconBitmap = appIconBitmap;
+            String baseDirectory = baseDir();
+
+            Executors.newSingleThreadExecutor().execute(() -> {
+                try {
+                    FileUtil.writeFile(baseDirectory + "data.json", new Gson().toJson(data));
+                    saveIconsToStorage(baseDirectory, currentTexturesFilePath, currentIconFilePath, currentAppIconBitmap);
+                    saveIconToRes(appIcoCard);
+                    if (isAdaptive) {
+                        saveForegroundToRes(foreground, monochrome, background);
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+
+                runOnUiThread(() -> {
+                    h();
+                    Intent intent = new Intent(getApplicationContext(), MyProjectSettingActivity.class);
+                    intent.putExtra("appIco", appIcoCard);
+                    if (isAdaptive) {
+                        intent.putExtra("isIconAdaptive", true);
+                    }
+                    setResult(RESULT_OK, intent);
+                    finish();
+                });
+            });
         });
 
         binding.bgType.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
@@ -244,7 +338,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
             }
         });
 
-        binding.texture4.setOnClickListener(view -> pickCustomIcon(712));
+        binding.texture4.setOnClickListener(view -> pickCustomIcon(pickTextureLauncher));
 
         binding.cornersSlider.addOnChangeListener((slider, value, fromUser) -> {
             binding.appIcoCard.setRadius(value);
@@ -343,47 +437,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         loadSavedData();
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (data == null) {
-            SketchwareUtil.toastError("Received invalid data");
-            return;
-        }
-        Uri uri = data.getData();
-        if (requestCode == REQUEST_CODE_PICK_ICON) {
-            if (resultCode == RESULT_OK && uri != null) {
-                iconFilePath = HB.a(getApplicationContext(), uri);
-                appIconBitmap = null;
-                Bitmap bitmap = iB.a(iconFilePath, 96, 96);
-                try {
-                    int attributeInt = new ExifInterface(iconFilePath).getAttributeInt("Orientation", -1);
-                    Bitmap newBitmap = iB.a(bitmap, attributeInt != 3 ? attributeInt != 6 ? attributeInt != 8 ? 0 : 270 : 90 : 180);
-                    BitmapDrawable bd = new BitmapDrawable(getResources(), newBitmap);
-                    binding.appIcoImg.setBackground(bd);
-                } catch (Exception ignored) {
 
-                }
-            }
-        } else {
-            Bundle extras = data.getExtras();
-            if (requestCode == REQUEST_CODE_PICK_CROPPED_ICON && resultCode == RESULT_OK && extras != null) {
-                try {
-                    appIconBitmap = extras.getParcelable("data");
-                    iconFilePath = null;
-                    BitmapDrawable bd = new BitmapDrawable(getResources(), appIconBitmap);
-                    binding.appIcoImg.setBackground(bd);
-                } catch (Exception ignored) {
-                }
-            }
-
-            if (requestCode == 712) {
-                if (resultCode == RESULT_OK && uri != null) {
-                    setAppIcoTexture(HB.a(getApplicationContext(), uri));
-                }
-            }
-        }
-    }
 
     private void setAppIcoTexture(String texturesFilePath) {
         this.texturesFilePath = texturesFilePath;
@@ -471,7 +525,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         return wq.e() + File.separator + sc_id + File.separator + "icon.png";
     }
 
-    private void pickCustomIcon(int code) {
+    private void pickCustomIcon(ActivityResultLauncher<Intent> launcher) {
         Uri uri = FileProvider.getUriForFile(getApplicationContext(), getApplicationContext().getPackageName() + ".provider", getCustomIcon());
 
         Intent intent = new Intent(Intent.ACTION_PICK);
@@ -479,8 +533,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         intent.putExtra("output", uri);
         intent.putExtra("outputFormat", Bitmap.CompressFormat.PNG.toString());
         intent.putExtra("return-data", true);
-        startActivityForResult(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)),
-                code);
+        launcher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
     }
 
     private void pickAndCropCustomIcon() {
@@ -491,7 +544,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
 
-        intent.setDataAndType(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "image/*");
+        intent.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
         intent.putExtra("crop", "true");
         intent.putExtra("aspectX", 1);
         intent.putExtra("aspectY", 1);
@@ -501,20 +554,19 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         intent.putExtra("output", uri);
         intent.putExtra("outputFormat", Bitmap.CompressFormat.PNG.toString());
         intent.putExtra("return-data", true);
-        startActivityForResult(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)),
-                REQUEST_CODE_PICK_CROPPED_ICON);
+        pickCroppedIconLauncher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
     }
 
     private void showCustomIconOptions() {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
-        builder.setTitle(Helper.getResString(R.string.myprojects_settings_context_menu_title_choose));
+        builder.setTitle(R.string.common_word_choose);
         builder.setItems(new String[]{
                 Helper.getResString(R.string.myprojects_settings_context_menu_title_choose_gallery),
                 Helper.getResString(R.string.myprojects_settings_context_menu_title_choose_gallery_with_crop),
                 Helper.getResString(R.string.myprojects_settings_context_menu_title_choose_gallery_default)
         }, (dialog, which) -> {
             switch (which) {
-                case 0 -> pickCustomIcon(REQUEST_CODE_PICK_ICON);
+                case 0 -> pickCustomIcon(pickIconLauncher);
                 case 1 -> pickAndCropCustomIcon();
                 case 2 -> binding.appIcoImg.setBackgroundResource(R.drawable.default_image);
             }
@@ -524,34 +576,39 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         create.show();
     }
 
-    private void saveIconToRes() {
-        saveBitmapTo(captureAppIco(binding.appIcoCard), getIconPath("mipmap-hdpi", "ic_launcher.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoCard), getIconPath("mipmap-mdpi", "ic_launcher.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoCard), getIconPath("mipmap-xhdpi", "ic_launcher.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoCard), getIconPath("mipmap-xxhdpi", "ic_launcher.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoCard), getIconPath("mipmap-xxxhdpi", "ic_launcher.png"));
-
+    private void saveIconToRes(Bitmap icon) {
+        if (icon == null) return;
+        saveBitmapTo(icon, getIconPath("mipmap-hdpi", "ic_launcher.png"));
+        saveBitmapTo(icon, getIconPath("mipmap-mdpi", "ic_launcher.png"));
+        saveBitmapTo(icon, getIconPath("mipmap-xhdpi", "ic_launcher.png"));
+        saveBitmapTo(icon, getIconPath("mipmap-xxhdpi", "ic_launcher.png"));
+        saveBitmapTo(icon, getIconPath("mipmap-xxxhdpi", "ic_launcher.png"));
     }
 
-    private void saveForegroundToRes() {
-        saveBitmapTo(captureForeground(binding.appIcoItems, eff_score, eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-mdpi", "ic_launcher_foreground.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, eff_score, eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-hdpi", "ic_launcher_foreground.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, eff_score, eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-xhdpi", "ic_launcher_foreground.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, eff_score, eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-xxhdpi", "ic_launcher_foreground.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, eff_score, eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-xxxhdpi", "ic_launcher_foreground.png"));
+    private void saveForegroundToRes(Bitmap foreground, Bitmap monochrome, Bitmap background) {
+        if (foreground != null) {
+            saveBitmapTo(foreground, getIconPath("mipmap-mdpi", "ic_launcher_foreground.png"));
+            saveBitmapTo(foreground, getIconPath("mipmap-hdpi", "ic_launcher_foreground.png"));
+            saveBitmapTo(foreground, getIconPath("mipmap-xhdpi", "ic_launcher_foreground.png"));
+            saveBitmapTo(foreground, getIconPath("mipmap-xxhdpi", "ic_launcher_foreground.png"));
+            saveBitmapTo(foreground, getIconPath("mipmap-xxxhdpi", "ic_launcher_foreground.png"));
+        }
 
-        saveBitmapTo(captureForeground(binding.appIcoItems, false, false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-mdpi", "ic_launcher_monochrome.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, false, false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-hdpi", "ic_launcher_monochrome.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, false, false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-xhdpi", "ic_launcher_monochrome.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, false, false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-xxhdpi", "ic_launcher_monochrome.png"));
-        saveBitmapTo(captureForeground(binding.appIcoItems, false, false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg), getIconPath("mipmap-xxxhdpi", "ic_launcher_monochrome.png"));
+        if (monochrome != null) {
+            saveBitmapTo(monochrome, getIconPath("mipmap-mdpi", "ic_launcher_monochrome.png"));
+            saveBitmapTo(monochrome, getIconPath("mipmap-hdpi", "ic_launcher_monochrome.png"));
+            saveBitmapTo(monochrome, getIconPath("mipmap-xhdpi", "ic_launcher_monochrome.png"));
+            saveBitmapTo(monochrome, getIconPath("mipmap-xxhdpi", "ic_launcher_monochrome.png"));
+            saveBitmapTo(monochrome, getIconPath("mipmap-xxxhdpi", "ic_launcher_monochrome.png"));
+        }
 
-        saveBitmapTo(captureAppIco(binding.appIcoBg), getIconPath("mipmap-mdpi", "ic_launcher_background.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoBg), getIconPath("mipmap-hdpi", "ic_launcher_background.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoBg), getIconPath("mipmap-xhdpi", "ic_launcher_background.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoBg), getIconPath("mipmap-xxhdpi", "ic_launcher_background.png"));
-        saveBitmapTo(captureAppIco(binding.appIcoBg), getIconPath("mipmap-xxxhdpi", "ic_launcher_background.png"));
-
+        if (background != null) {
+            saveBitmapTo(background, getIconPath("mipmap-mdpi", "ic_launcher_background.png"));
+            saveBitmapTo(background, getIconPath("mipmap-hdpi", "ic_launcher_background.png"));
+            saveBitmapTo(background, getIconPath("mipmap-xhdpi", "ic_launcher_background.png"));
+            saveBitmapTo(background, getIconPath("mipmap-xxhdpi", "ic_launcher_background.png"));
+            saveBitmapTo(background, getIconPath("mipmap-xxxhdpi", "ic_launcher_background.png"));
+        }
     }
 
     private void loadSelectedTexture(int selectedTextureType) {
@@ -564,7 +621,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         }
     }
 
-    private void saveChanges() {
+    private HashMap<String, Object> collectSavedData() {
         HashMap<String, Object> data = new HashMap<>();
         data.put("gradient_background_type", binding.bgGradient.isChecked());
         data.put("background_color", bgClr);
@@ -592,30 +649,26 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         data.put("badge_text_color", badgeTxtClr);
         data.put("badge_bg_color", badgeClr);
         data.put("adaptive_icon", binding.adaptiveCheck.isChecked());
-        FileUtil.writeFile(baseDir() + "data.json", new Gson().toJson(data));
-        saveIconsToStorage();
+        return data;
     }
 
-    public void saveIconsToStorage() {
-        if (texturesFilePath != null && !texturesFilePath.equals(baseDir() + "texture.png")) {
-            FileUtil.copyFile(texturesFilePath, baseDir() + "texture.png");
+    public void saveIconsToStorage(String baseDir, String texturesPath, String iconPath, Bitmap appIcon) {
+        if (texturesPath != null && !texturesPath.equals(baseDir + "texture.png")) {
+            FileUtil.copyFile(texturesPath, baseDir + "texture.png");
         }
-        if (iconFilePath != null && !iconFilePath.equals(baseDir() + "app_icon.png")) {
-            FileUtil.copyFile(iconFilePath, baseDir() + "app_icon.png");
+        if (iconPath != null && !iconPath.equals(baseDir + "app_icon.png")) {
+            FileUtil.copyFile(iconPath, baseDir + "app_icon.png");
         }
-        if (appIconBitmap != null) {
+        if (appIcon != null) {
             try {
-                String path = baseDir() + "app_icon.png";
+                String path = baseDir + "app_icon.png";
                 File file = new File(path);
                 file.getParentFile().mkdirs();
 
-                FileOutputStream fos = new FileOutputStream(file);
-                appIconBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos);
-                fos.flush();
-                fos.close();
-
-                iconFilePath = path;
-
+                try (FileOutputStream fos = new FileOutputStream(file)) {
+                    appIcon.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                    fos.flush();
+                }
             } catch (Exception ignored) {
             }
         }
@@ -736,6 +789,21 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         binding.gradColorPreview2.setBackgroundColor(gradClr1);
         binding.appIcoTexture.setColor(patternColor);
         binding.patternColorPreview.setBackgroundColor(patternColor);
+
+        // Restore icon from app_icon.png
+        String iconImgFilePath = baseDir() + "app_icon.png";
+        if (FileUtil.isExistFile(iconImgFilePath)) {
+            Bitmap bitmap = iB.a(iconImgFilePath, 96, 96);
+            try {
+                int attributeInt = new ExifInterface(iconImgFilePath).getAttributeInt("Orientation", -1);
+                Bitmap newBitmap = iB.a(bitmap, attributeInt != 3 ? attributeInt != 6 ? attributeInt != 8 ? 0 : 270 : 90 : 180);
+                BitmapDrawable bd = new BitmapDrawable(getResources(), newBitmap);
+                binding.appIcoImg.setBackground(bd);
+                iconFilePath = iconImgFilePath;
+            } catch (Exception ignored) {
+            }
+        }
+
         binding.appIcoImg.getBackground().setColorFilter(new PorterDuffColorFilter(imgColor, PorterDuff.Mode.SRC_ATOP));
         binding.imgColorPreview.setBackgroundColor(imgColor);
         binding.appIcoText.setTextColor(txtClr);

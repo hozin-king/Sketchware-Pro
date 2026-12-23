@@ -18,6 +18,8 @@ public class ConstVarComponent {
     public boolean isWaveSideBarUsed = false;
     public boolean isYoutubePlayerUsed = false;
     public boolean isMedia3PlayerUsed = false;
+    public boolean isWebViewUsed = false;
+    public boolean isMapViewUsed = false;
     public boolean isSwipeRefreshLayoutUsed = false;
     public HashMap<String, ArrayList<String>> param = new HashMap<>();
 

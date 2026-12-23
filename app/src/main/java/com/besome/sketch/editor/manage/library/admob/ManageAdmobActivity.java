@@ -14,6 +14,9 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -26,9 +29,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 
 import a.a.a.DB;
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.bB;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageLibraryManageAdmobBinding;
@@ -43,6 +46,13 @@ public class ManageAdmobActivity extends BaseAppCompatActivity implements View.O
     private ProjectLibraryBean admobLibraryBean;
     private String sc_id;
     private ManageLibraryManageAdmobBinding binding;
+
+    private final ActivityResultLauncher<Intent> admobActivityLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    initializeLibrary(result.getData().getParcelableExtra("admob"));
+                }
+            });
 
     private void initializeLibrary(ProjectLibraryBean libraryBean) {
         admobLibraryBean = libraryBean;
@@ -95,7 +105,7 @@ public class ManageAdmobActivity extends BaseAppCompatActivity implements View.O
     }
 
     private void n() {
-        if (GB.h(getApplicationContext())) {
+        if (DeviceUtils.h(getApplicationContext())) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -129,36 +139,8 @@ public class ManageAdmobActivity extends BaseAppCompatActivity implements View.O
     }
 
     @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode == RESULT_OK) {
-            switch (requestCode) {
-                case 236:
-                    initializeLibrary(data.getParcelableExtra("admob"));
-                    break;
-
-                case REQUEST_CODE_ENABLE_ADMOB:
-                    binding.libSwitch.setChecked(true);
-                    admobLibraryBean.useYn = "Y";
-                    break;
-
-                case REQUEST_CODE_ADMOB_SETTINGS:
-                    toAdmobActivity();
-                    break;
-            }
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        getIntent().putExtra("admob", admobLibraryBean);
-        setResult(RESULT_OK, getIntent());
-        super.onBackPressed();
-    }
-
-    @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             int id = v.getId();
             if (id == binding.btnConsole.getId()) {
                 n();
@@ -192,10 +174,19 @@ public class ManageAdmobActivity extends BaseAppCompatActivity implements View.O
         }
 
         setSupportActionBar(binding.toolbar);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.design_library_admob_title_admob_manager));
+        getSupportActionBar().setTitle(R.string.design_library_admob_title_admob_manager);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
-        binding.toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        binding.toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getIntent().putExtra("admob", admobLibraryBean);
+                setResult(RESULT_OK, getIntent());
+                finish();
+            }
+        });
 
         A = new DB(getApplicationContext(), "P1");
         admobLibraryBean = getIntent().getParcelableExtra("admob");
@@ -249,34 +240,34 @@ public class ManageAdmobActivity extends BaseAppCompatActivity implements View.O
     private void configureLibrary() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.delete_96);
-        dialog.setTitle(Helper.getResString(R.string.common_word_warning));
-        dialog.setMessage(Helper.getResString(R.string.design_library_admob_dialog_description_confirm_uncheck));
+        dialog.setTitle(R.string.common_word_warning);
+        dialog.setMessage(R.string.design_library_admob_dialog_description_confirm_uncheck);
         dialog.setCancelable(false);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_delete), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setPositiveButton(R.string.common_word_delete, (v, which) -> {
+            if (!UiUtils.a()) {
                 admobLibraryBean.useYn = "N";
                 binding.libSwitch.setChecked(false);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
     private void downloadChromeDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.chrome_96);
-        dialog.setTitle(Helper.getResString(R.string.title_compatible_chrome_browser));
-        dialog.setMessage(Helper.getResString(R.string.message_compatible_chrome_brower));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setTitle(R.string.title_compatible_chrome_browser);
+        dialog.setMessage(R.string.message_compatible_chrome_brower);
+        dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
+            if (!UiUtils.a()) {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setData(Uri.parse("market://details?id=com.android.chrome"));
                 startActivity(intent);
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -285,7 +276,7 @@ public class ManageAdmobActivity extends BaseAppCompatActivity implements View.O
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("admob", admobLibraryBean);
-        startActivityForResult(intent, 236);
+        admobActivityLauncher.launch(intent);
     }
 
     private void configure() {

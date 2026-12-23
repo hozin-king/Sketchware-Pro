@@ -1,8 +1,5 @@
 package pro.sketchware.activities.main.activities;
 
-import pro.sketchware.R;
-
-import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -18,10 +15,11 @@ import android.view.View;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
-import androidx.core.app.ActivityCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
@@ -31,6 +29,7 @@ import androidx.fragment.app.FragmentTransaction;
 import com.besome.sketch.lib.base.BasePermissionAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.tabs.TabLayout;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.analytics.FirebaseAnalytics;
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -40,7 +39,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 import a.a.a.DB;
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import mod.hey.studios.project.backup.BackupFactory;
 import mod.hey.studios.project.backup.BackupRestoreManager;
 import mod.hey.studios.util.Helper;
@@ -64,10 +63,9 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     private DB u;
     private Snackbar storageAccessDenied;
     private MainBinding binding;
-    private final OnBackPressedCallback closeDrawer = new OnBackPressedCallback(true) {
+    private final OnBackPressedCallback closeDrawer = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
-            setEnabled(false);
             binding.drawerLayout.closeDrawers();
         }
     };
@@ -76,6 +74,14 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     private Fragment activeFragment;
     @IdRes
     private int currentNavItemId = R.id.item_projects;
+
+    public final ActivityResultLauncher<Intent> programInfoLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (result.getResultCode() == RESULT_OK && data != null) {
+                    DataResetter.a(this, data.getBooleanExtra("onlyConfig", true));
+                }
+            });
 
     private static boolean isFirebaseInitialized(Context context) {
         try {
@@ -101,7 +107,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     public void h(int i) {
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setData(Uri.parse("package:" + getApplicationContext().getPackageName()));
-        startActivityForResult(intent, i);
+        startActivity(intent);
     }
 
     @Override
@@ -118,35 +124,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
         }
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode == RESULT_OK) {
-            switch (requestCode) {
-                case 105:
-                    DataResetter.a(this, data.getBooleanExtra("onlyConfig", true));
-                    break;
 
-                case 111:
-                    invalidateOptionsMenu();
-                    break;
-
-                case 113:
-                    if (data != null && data.getBooleanExtra("not_show_popup_anymore", false)) {
-                        u.a("U1I2", (Object) false);
-                    }
-                    break;
-
-                case 212:
-                    if (!(data.getStringExtra("save_as_new_id") == null ? "" : data.getStringExtra("save_as_new_id")).isEmpty() && isStoragePermissionGranted()) {
-                        if (activeFragment instanceof ProjectsFragment) {
-                            projectsFragment.refreshProjectsList();
-                        }
-                    }
-                    break;
-            }
-        }
-    }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
@@ -181,6 +159,8 @@ public class MainActivity extends BasePermissionAppCompatActivity {
         Objects.requireNonNull(getSupportActionBar()).setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setTitle(null);
 
+        getOnBackPressedDispatcher().addCallback(this, closeDrawer);
+
         drawerToggle = new ActionBarDrawerToggle(this, binding.drawerLayout, R.string.app_name, R.string.app_name);
         binding.drawerLayout.addDrawerListener(drawerToggle);
         binding.drawerLayout.addDrawerListener(new DrawerLayout.DrawerListener() {
@@ -191,11 +171,11 @@ public class MainActivity extends BasePermissionAppCompatActivity {
             @Override
             public void onDrawerOpened(@NonNull View drawerView) {
                 closeDrawer.setEnabled(true);
-                getOnBackPressedDispatcher().addCallback(closeDrawer);
             }
 
             @Override
             public void onDrawerClosed(@NonNull View drawerView) {
+                closeDrawer.setEnabled(false);
             }
 
             @Override
@@ -232,8 +212,8 @@ public class MainActivity extends BasePermissionAppCompatActivity {
                                 new MaterialAlertDialogBuilder(MainActivity.this)
                                         .setTitle(R.string.common_word_warning)
                                         .setMessage(BackupRestoreManager.getRestoreIntegratedLocalLibrariesMessage(false, -1, -1, null))
-                                        .setPositiveButton("Copy", (dialog, which) -> manager.doRestore(path, true))
-                                        .setNegativeButton("Don't copy", (dialog, which) -> manager.doRestore(path, false))
+                                        .setPositiveButton(R.string.common_word_copy, (dialog, which) -> manager.doRestore(path, true))
+                                        .setNegativeButton(R.string.main_dont_copy, (dialog, which) -> manager.doRestore(path, false))
                                         .setNeutralButton(R.string.common_word_cancel, null)
                                         .show();
                             } else {
@@ -243,24 +223,33 @@ public class MainActivity extends BasePermissionAppCompatActivity {
                             // Clear intent so it doesn't duplicate
                             getIntent().setData(null);
                         } else {
-                            SketchwareUtil.toastError("Failed to copy backup file to temporary location: " + reason, Toast.LENGTH_LONG);
+                            SketchwareUtil.toastError(Helper.getResString(R.string.main_failed_copy_backup_temp, reason), Toast.LENGTH_LONG);
                         }
                     }
                 }).copyFile(data);
             }
         }
 
-        binding.bottomNav.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.item_projects) {
-                navigateToProjectsFragment();
-                return true;
-            } else if (id == R.id.item_sketchub) {
-                navigateToSketchubFragment();
-                return true;
+        binding.tabs.setClipToOutline(true);
+        binding.tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                int position = tab.getPosition();
+                if (position == 0) {
+                    navigateToProjectsFragment();
+                } else if (position == 1) {
+                    navigateToSketchubFragment();
+                }
             }
-            return false;
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {}
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {}
         });
+        UI.addSystemWindowInsetToMargin(binding.tabs, true, false, true, true);
+        UI.addSystemWindowInsetToMargin(binding.createNewProject, false, false, true, true);
 
         if (savedInstanceState != null) {
             projectsFragment = (ProjectsFragment) getSupportFragmentManager().findFragmentByTag(PROJECTS_FRAGMENT_TAG);
@@ -268,8 +257,10 @@ public class MainActivity extends BasePermissionAppCompatActivity {
             currentNavItemId = savedInstanceState.getInt("selected_tab_id");
             Fragment current = getFragmentForNavId(currentNavItemId);
             if (current instanceof ProjectsFragment) {
+                activeFragment = projectsStoreFragment;
                 navigateToProjectsFragment();
             } else if (current instanceof ProjectsStoreFragment) {
+                activeFragment = projectsFragment;
                 navigateToSketchubFragment();
             }
 
@@ -314,6 +305,10 @@ public class MainActivity extends BasePermissionAppCompatActivity {
 
         activeFragment = projectsFragment;
         currentNavItemId = R.id.item_projects;
+        TabLayout.Tab projectsTab = binding.tabs.getTabAt(0);
+        if (projectsTab != null && !projectsTab.isSelected()) {
+            projectsTab.select();
+        }
     }
 
     private void navigateToSketchubFragment() {
@@ -336,19 +331,19 @@ public class MainActivity extends BasePermissionAppCompatActivity {
 
         activeFragment = projectsStoreFragment;
         currentNavItemId = R.id.item_sketchub;
+        TabLayout.Tab storeTab = binding.tabs.getTabAt(1);
+        if (storeTab != null && !storeTab.isSelected()) {
+            storeTab.select();
+        }
     }
 
     @NonNull
     private BottomSheetDialogView getBottomSheetDialogView() {
         BottomSheetDialogView bottomSheetDialog = new BottomSheetDialogView(this);
-        bottomSheetDialog.setTitle("Major changes in v7.0.0");
-        bottomSheetDialog.setDescription("""
-                There have been major changes since v6.3.0 fix1, \
-                and it's very important to know them all if you want your projects to still work.
-                
-                You can view all changes whenever you want at the About Sketchware Pro screen.""");
+        bottomSheetDialog.setTitle(Helper.getResString(R.string.main_major_changes_title));
+        bottomSheetDialog.setDescription(Helper.getResString(R.string.main_major_changes_description));
 
-        bottomSheetDialog.setPositiveButton("View changes", (dialog, which) -> {
+        bottomSheetDialog.setPositiveButton(Helper.getResString(R.string.main_view_changes), (dialog, which) -> {
             ConfigActivity.setSetting(ConfigActivity.SETTING_CRITICAL_UPDATE_REMINDER, true);
             Intent launcher = new Intent(this, AboutActivity.class);
             launcher.putExtra("select", "changelog");
@@ -380,7 +375,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     public void onResume() {
         super.onResume();
         /* Check if the device is running low on storage space */
-        long freeMegabytes = GB.c();
+        long freeMegabytes = DeviceUtils.c();
         if (freeMegabytes < 100 && freeMegabytes > 0) {
             showNoticeNotEnoughFreeStorageSpace();
         }
@@ -401,14 +396,14 @@ public class MainActivity extends BasePermissionAppCompatActivity {
             if (!optOutFile.exists() && !granted) {
                 MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
                 dialog.setIcon(R.drawable.ic_expire_48dp);
-                dialog.setTitle("Android 11 storage access");
-                dialog.setMessage("Starting with Android 11, Sketchware Pro needs a new permission to avoid " + "taking ages to build projects. Don't worry, we can't do more to storage than " + "with current granted permissions.");
-                dialog.setPositiveButton(Helper.getResString(R.string.common_word_settings), (v, which) -> {
+                dialog.setTitle(R.string.title_android_11_storage_access);
+                dialog.setMessage(R.string.main_android11_storage_permission_message);
+                dialog.setPositiveButton(R.string.common_word_settings, (v, which) -> {
                     FileUtil.requestAllFilesAccessPermission(this);
                     v.dismiss();
                 });
-                dialog.setNegativeButton("Skip", null);
-                dialog.setNeutralButton("Don't show anymore", (v, which) -> {
+                dialog.setNegativeButton(R.string.common_word_skip, null);
+                dialog.setNeutralButton(R.string.common_word_don_t_show_anymore, (v, which) -> {
                     try {
                         if (!optOutFile.createNewFile())
                             throw new IOException("Failed to create file " + optOutFile);
@@ -424,22 +419,22 @@ public class MainActivity extends BasePermissionAppCompatActivity {
 
     private void showNoticeNeedStorageAccess() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.common_message_permission_title_storage));
+        dialog.setTitle(R.string.common_message_permission_title_storage);
         dialog.setIcon(R.drawable.color_about_96);
-        dialog.setMessage(Helper.getResString(R.string.common_message_permission_need_load_project));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
+        dialog.setMessage(R.string.common_message_permission_need_load_project);
+        dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
             v.dismiss();
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE}, 9501);
+            requestStoragePermission(9501);
         });
         dialog.show();
     }
 
     private void showNoticeNotEnoughFreeStorageSpace() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.common_message_insufficient_storage_space_title));
+        dialog.setTitle(R.string.common_message_insufficient_storage_space_title);
         dialog.setIcon(R.drawable.high_priority_96_red);
-        dialog.setMessage(Helper.getResString(R.string.common_message_insufficient_storage_space));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), null);
+        dialog.setMessage(R.string.common_message_insufficient_storage_space);
+        dialog.setPositiveButton(R.string.common_word_ok, null);
         dialog.show();
     }
 
@@ -448,7 +443,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
             storageAccessDenied = Snackbar.make(binding.layoutCoordinator, Helper.getResString(R.string.common_message_permission_denied), Snackbar.LENGTH_INDEFINITE);
             storageAccessDenied.setAction(Helper.getResString(R.string.common_word_settings), v -> {
                 storageAccessDenied.dismiss();
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE}, 9501);
+                requestStoragePermission(9501);
             });
             storageAccessDenied.setActionTextColor(Color.YELLOW);
             storageAccessDenied.show();

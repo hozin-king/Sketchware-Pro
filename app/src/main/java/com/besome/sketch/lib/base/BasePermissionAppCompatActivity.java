@@ -2,18 +2,43 @@ package com.besome.sketch.lib.base;
 
 import android.Manifest;
 
-import androidx.annotation.NonNull;
-import androidx.core.app.ActivityCompat;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import a.a.a.Sp;
-import a.a.a.mB;
-import mod.hey.studios.util.Helper;
+import a.a.a.UiUtils;
 import pro.sketchware.R;
 
 public abstract class BasePermissionAppCompatActivity extends BaseAppCompatActivity {
+
+    private int pendingRequestCode;
+
+    private final ActivityResultLauncher<String[]> storagePermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), permissions -> {
+                boolean allGranted = !permissions.isEmpty();
+                for (Boolean granted : permissions.values()) {
+                    if (granted == null || !granted) {
+                        allGranted = false;
+                        break;
+                    }
+                }
+                if (allGranted) {
+                    g(pendingRequestCode);
+                } else {
+                    j(pendingRequestCode);
+                }
+            });
+
+    public void requestStoragePermission(int requestCode) {
+        pendingRequestCode = requestCode;
+        storagePermissionLauncher.launch(new String[]{
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+        });
+    }
 
     public boolean f(int i) {
         boolean j = isStoragePermissionGranted();
@@ -30,21 +55,16 @@ public abstract class BasePermissionAppCompatActivity extends BaseAppCompatActiv
     public void i(int i) {
         if (!Sp.a) {
             MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-            dialog.setTitle(Helper.getResString(R.string.common_message_permission_title_storage));
+            dialog.setTitle(R.string.common_message_permission_title_storage);
             dialog.setIcon(R.drawable.break_warning_96_red);
-            dialog.setMessage(Helper.getResString(R.string.common_message_permission_storage));
-            dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
-                if (!mB.a()) {
-                    ActivityCompat.requestPermissions(this,
-                            new String[]{
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                    Manifest.permission.READ_EXTERNAL_STORAGE
-                            },
-                            i);
+            dialog.setMessage(R.string.common_message_permission_storage);
+            dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
+                if (!UiUtils.a()) {
+                    requestStoragePermission(i);
                     v.dismiss();
                 }
             });
-            dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), (v, which) -> {
+            dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> {
                 l();
                 v.dismiss();
             });
@@ -67,34 +87,19 @@ public abstract class BasePermissionAppCompatActivity extends BaseAppCompatActiv
 
     public abstract void m();
 
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        for (String str : permissions) {
-            if (Manifest.permission.WRITE_EXTERNAL_STORAGE.equals(str)) {
-                if (grantResults.length > 0 && grantResults[0] == 0 && grantResults[1] == 0) {
-                    g(requestCode);
-                } else {
-                    j(requestCode);
-                    return;
-                }
-            }
-        }
-    }
-
     public void j(int i) {
         if (!Sp.a) {
             MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-            dialog.setTitle(Helper.getResString(R.string.common_message_permission_title_storage));
+            dialog.setTitle(R.string.common_message_permission_title_storage);
             dialog.setIcon(R.drawable.break_warning_96_red);
-            dialog.setMessage(Helper.getResString(R.string.common_message_permission_storage1));
-            dialog.setPositiveButton(Helper.getResString(R.string.common_word_settings), (v, which) -> {
-                if (!mB.a()) {
+            dialog.setMessage(R.string.common_message_permission_storage1);
+            dialog.setPositiveButton(R.string.common_word_settings, (v, which) -> {
+                if (!UiUtils.a()) {
                     h(i);
                     v.dismiss();
                 }
             });
-            dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), (v, which) -> {
+            dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> {
                 m();
                 v.dismiss();
             });

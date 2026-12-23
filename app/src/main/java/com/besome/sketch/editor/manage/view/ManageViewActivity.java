@@ -12,6 +12,9 @@ import android.view.View.OnClickListener;
 import android.view.ViewGroup;
 import android.widget.Button;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -22,7 +25,6 @@ import com.besome.sketch.beans.EventBean;
 import com.besome.sketch.beans.ProjectFileBean;
 import com.besome.sketch.beans.ViewBean;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
-import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
@@ -37,10 +39,11 @@ import a.a.a.MA;
 import a.a.a.bB;
 import a.a.a.eC;
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.wq;
 import a.a.a.xw;
 import pro.sketchware.R;
+import pro.sketchware.databinding.ManageViewBinding;
 
 public class ManageViewActivity extends BaseAppCompatActivity implements OnClickListener, ViewPager.OnPageChangeListener {
     private static final int TAB_COUNT = 2;
@@ -49,6 +52,7 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     private final int[] x = new int[19];
     // signature mustn't be changed: used in La/a/a/Bw;->a(Landroidx/recyclerview/widget/RecyclerView;II)V, La/a/a/tw;->a(Landroidx/recyclerview/widget/RecyclerView;II)V
     public FloatingActionButton s;
+    private ManageViewBinding binding;
     private MaterialCardView actionButtonsContainer;
     private boolean selecting = false;
     private String isAppCompatEnabled = "N";
@@ -56,6 +60,39 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     private xw customViewsFragment;
     private ViewPager viewPager;
     private String sc_id;
+
+    private final ActivityResultLauncher<Intent> addActivityLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Intent data = result.getData();
+                    ProjectFileBean projectFileBean = data.getParcelableExtra("project_file");
+                    activitiesFragment.a(projectFileBean);
+                    if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+                        b(projectFileBean.getDrawerName());
+                    }
+
+                    if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER) || projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+                        jC.c(sc_id).c().useYn = "Y";
+                    }
+
+                    if (data.hasExtra("preset_views")) {
+                        a(projectFileBean, data.getParcelableArrayListExtra("preset_views"));
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> addCustomViewLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Intent data = result.getData();
+                    ProjectFileBean projectFileBean = data.getParcelableExtra("project_file");
+                    customViewsFragment.a(projectFileBean);
+                    customViewsFragment.g();
+                    if (data.hasExtra("preset_views")) {
+                        a(projectFileBean, data.getParcelableArrayListExtra("preset_views"));
+                    }
+                }
+            });
 
     public final String a(int var1, String var2) {
         String var3 = wq.b(var1);
@@ -183,54 +220,8 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     }
 
     @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        ProjectFileBean projectFileBean;
-        if (requestCode == REQUEST_CODE_ADD_ACTIVITY) {
-            if (resultCode == RESULT_OK) {
-                projectFileBean = data.getParcelableExtra("project_file");
-                activitiesFragment.a(projectFileBean);
-                if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-                    b(projectFileBean.getDrawerName());
-                }
-
-                if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER) || projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
-                    jC.c(sc_id).c().useYn = "Y";
-                }
-
-                if (data.hasExtra("preset_views")) {
-                    a(projectFileBean, data.getParcelableArrayListExtra("preset_views"));
-                }
-            }
-        } else if (requestCode == REQUEST_CODE_ADD_CUSTOM_VIEW && resultCode == RESULT_OK) {
-            projectFileBean = data.getParcelableExtra("project_file");
-            customViewsFragment.a(projectFileBean);
-            customViewsFragment.g();
-            if (data.hasExtra("preset_views")) {
-                a(projectFileBean, data.getParcelableArrayListExtra("preset_views"));
-            }
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (selecting) {
-            a(false);
-        } else {
-            k();
-
-            try {
-                new Handler().postDelayed(() -> new a(this).execute(), 500L);
-            } catch (Exception e) {
-                e.printStackTrace();
-                h();
-            }
-        }
-    }
-
-    @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             int viewId = v.getId();
             if (viewId == R.id.btn_cancel) {
                 if (selecting) {
@@ -254,8 +245,10 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
                 intent.putStringArrayListExtra("screen_names", l());
                 if (isActivitiesTab) {
                     intent.putExtra("request_code", REQUEST_CODE_ADD_ACTIVITY);
+                    addActivityLauncher.launch(intent);
+                } else {
+                    addCustomViewLauncher.launch(intent);
                 }
-                startActivityForResult(intent, isActivitiesTab ? REQUEST_CODE_ADD_ACTIVITY : REQUEST_CODE_ADD_CUSTOM_VIEW);
             }
         }
     }
@@ -265,15 +258,34 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
         super.onCreate(savedInstanceState);
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
-        setContentView(R.layout.manage_view);
-        MaterialToolbar topAppBar = findViewById(R.id.topAppBar);
-        topAppBar.setNavigationOnClickListener(v -> onBackPressed());
+        binding = ManageViewBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+        binding.topAppBar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
-        actionButtonsContainer = findViewById(R.id.layout_btn_group);
-        Button delete = findViewById(R.id.btn_delete);
-        Button cancel = findViewById(R.id.btn_cancel);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (selecting) {
+                    a(false);
+                } else {
+                    k();
+
+                    try {
+                        new Handler().postDelayed(() -> new a(ManageViewActivity.this).execute(), 500L);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                        h();
+                    }
+                }
+            }
+        });
+
+        actionButtonsContainer = binding.layoutBtnGroup;
+        Button delete = binding.btnDelete;
+        Button cancel = binding.btnCancel;
         delete.setText(R.string.common_word_delete);
         cancel.setText(R.string.common_word_cancel);
         delete.setOnClickListener(this);
@@ -287,13 +299,13 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
             isAppCompatEnabled = savedInstanceState.getString("compatUseYn");
         }
 
-        TabLayout tabLayout = findViewById(R.id.tab_layout);
-        viewPager = findViewById(R.id.view_pager);
+        TabLayout tabLayout = binding.tabLayout;
+        viewPager = binding.viewPager;
         viewPager.setAdapter(new ManageViewActivity.b(getSupportFragmentManager()));
         viewPager.setOffscreenPageLimit(TAB_COUNT);
         viewPager.addOnPageChangeListener(this);
         tabLayout.setupWithViewPager(viewPager);
-        s = findViewById(R.id.fab);
+        s = binding.fab;
         s.setOnClickListener(this);
     }
 
@@ -317,6 +329,7 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
         super.onResume();
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 

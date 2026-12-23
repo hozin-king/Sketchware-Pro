@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -19,16 +20,14 @@ import java.lang.ref.WeakReference;
 
 import a.a.a.MA;
 import a.a.a.Op;
-import a.a.a.fu;
-import a.a.a.mB;
-import a.a.a.pu;
+import a.a.a.UiUtils;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageImageBinding;
 
 public class ManageImageActivity extends BaseAppCompatActivity implements ViewPager.OnPageChangeListener {
     private String sc_id;
-    private pu projectImagesFragment;
-    private fu collectionImagesFragment;
+    private ProjectImagesFragment projectImagesFragment;
+    private CollectionImagesFragment collectionImagesFragment;
     private ManageImageBinding binding;
 
     public static int getImageGridColumnCount(Context context) {
@@ -48,25 +47,12 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
         binding.viewPager.setCurrentItem(i);
     }
 
-    public fu l() {
+    public CollectionImagesFragment l() {
         return collectionImagesFragment;
     }
 
-    public pu m() {
+    public ProjectImagesFragment m() {
         return projectImagesFragment;
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (projectImagesFragment.isSelecting) {
-            projectImagesFragment.a(false);
-        } else if (collectionImagesFragment.isSelecting()) {
-            collectionImagesFragment.unselectAll();
-            binding.layoutBtnImport.setVisibility(View.GONE);
-        } else {
-            k();
-            new Handler().postDelayed(() -> new SaveImagesAsyncTask(this).execute(), 500L);
-        }
     }
 
     @Override
@@ -77,13 +63,29 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
 
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         setSupportActionBar(binding.topAppBar);
         binding.topAppBar.setTitle(R.string.design_actionbar_title_manager_image);
         binding.topAppBar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
-                onBackPressed();
+            if (!UiUtils.a()) {
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (projectImagesFragment.isSelecting) {
+                    projectImagesFragment.a(false);
+                } else if (collectionImagesFragment.isSelecting()) {
+                    collectionImagesFragment.unselectAll();
+                    binding.layoutBtnImport.setVisibility(View.GONE);
+                } else {
+                    k();
+                    new Handler().postDelayed(() -> new SaveImagesAsyncTask(ManageImageActivity.this).execute(), 500L);
+                }
             }
         });
         if (savedInstanceState == null) {
@@ -103,6 +105,7 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
         super.onResume();
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 
@@ -177,9 +180,9 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
         public Object instantiateItem(@NonNull ViewGroup container, int position) {
             Fragment fragment = (Fragment) super.instantiateItem(container, position);
             if (position == 0) {
-                projectImagesFragment = (pu) fragment;
+                projectImagesFragment = (ProjectImagesFragment) fragment;
             } else {
-                collectionImagesFragment = (fu) fragment;
+                collectionImagesFragment = (CollectionImagesFragment) fragment;
             }
             return fragment;
         }
@@ -188,9 +191,9 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
         @NonNull
         public Fragment getItem(int position) {
             if (position != 0) {
-                return new fu();
+                return new CollectionImagesFragment();
             }
-            return new pu();
+            return new ProjectImagesFragment();
         }
 
         @Override

@@ -1,7 +1,5 @@
 package pro.sketchware.activities.main.fragments.projects;
 
-import pro.sketchware.R;
-
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
@@ -23,7 +21,6 @@ import androidx.appcompat.widget.SearchView;
 import androidx.core.view.MenuProvider;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
-import androidx.recyclerview.widget.DiffUtil;
 
 import com.besome.sketch.adapters.ProjectsAdapter;
 import com.besome.sketch.design.DesignActivity;
@@ -75,6 +72,7 @@ public class ProjectsFragment extends DA {
     private DB preference;
     private SearchView projectsSearchView;
     private MenuProvider menuProvider;
+    private int refreshGeneration;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -217,7 +215,7 @@ public class ProjectsFragment extends DA {
 
     public void refreshProjectsList() {
         // Check if the fragment is still attached to the activity
-        if (!isAdded()) return;
+        if (!isAdded() || binding == null) return;
 
         // Don't load project list without having permissions
         if (!c()) {
@@ -226,24 +224,28 @@ public class ProjectsFragment extends DA {
             return;
         }
 
+        final int generation = ++refreshGeneration;
         executorService.execute(() -> {
             List<HashMap<String, Object>> loadedProjects = lC.a();
             loadedProjects.sort(new ProjectComparator(preference.d("sortBy"),preference.a("pinnedProject", "-1")));
 
-            DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new ProjectDiffCallback(projectsList, loadedProjects));
-
-            requireActivity().runOnUiThread(() -> {
-                if (binding.swipeRefresh.isRefreshing()) binding.swipeRefresh.setRefreshing(false);
-                if (binding.loadingContainer.getVisibility() == View.VISIBLE) {
-                    binding.loadingContainer.setVisibility(View.GONE);
-                    binding.myprojects.setVisibility(View.VISIBLE);
-                }
-                projectsList.clear();
-                projectsList.addAll(loadedProjects);
-                diffResult.dispatchUpdatesTo(projectsAdapter);
-                if (projectsSearchView != null)
-                    projectsAdapter.filterData(projectsSearchView.getQuery().toString());
-            });
+            Activity activity = getActivity();
+            if (activity != null && !activity.isFinishing()) {
+                activity.runOnUiThread(() -> {
+                    if (binding != null && generation == refreshGeneration) {
+                        if (binding.swipeRefresh.isRefreshing()) binding.swipeRefresh.setRefreshing(false);
+                        if (binding.loadingContainer.getVisibility() == View.VISIBLE) {
+                            binding.loadingContainer.setVisibility(View.GONE);
+                            binding.myprojects.setVisibility(View.VISIBLE);
+                        }
+                        projectsList.clear();
+                        projectsList.addAll(loadedProjects);
+                        projectsAdapter.setAllProjects(projectsList);
+                        if (projectsSearchView != null)
+                            projectsAdapter.filterData(projectsSearchView.getQuery().toString());
+                    }
+                });
+            }
         });
     }
 
@@ -251,11 +253,16 @@ public class ProjectsFragment extends DA {
         executorService.execute(() -> {
             HashMap<String, Object> newProject = lC.b(sc_id);
             if (newProject != null) {
-                requireActivity().runOnUiThread(() -> {
-                    projectsList.add(0, newProject);
-                    projectsAdapter.notifyDataSetChanged();
-                    binding.myprojects.scrollToPosition(0);
-                });
+                Activity activity = getActivity();
+                if (activity != null && !activity.isFinishing()) {
+                    activity.runOnUiThread(() -> {
+                        if (binding != null) {
+                            projectsList.add(0, newProject);
+                            binding.myprojects.scrollToPosition(0);
+                            refreshProjectsList();
+                        }
+                    });
+                }
             }
         });
     }
@@ -264,10 +271,19 @@ public class ProjectsFragment extends DA {
         executorService.execute(() -> {
             HashMap<String, Object> updatedProject = lC.b(sc_id);
             if (updatedProject != null) {
-                int index = IntStream.range(0, projectsList.size()).filter(i -> projectsList.get(i).get("sc_id").equals(sc_id)).findFirst().orElse(-1);
-                if (index != -1) {
-                    projectsList.set(index, updatedProject);
-                    requireActivity().runOnUiThread(() -> projectsAdapter.notifyDataSetChanged());
+                Activity activity = getActivity();
+                if (activity != null && !activity.isFinishing()) {
+                    activity.runOnUiThread(() -> {
+                        if (binding == null) return;
+                        int index = IntStream.range(0, projectsList.size())
+                                .filter(i -> sc_id.equals(projectsList.get(i).get("sc_id")))
+                                .findFirst()
+                                .orElse(-1);
+                        if (index != -1) {
+                            projectsList.set(index, updatedProject);
+                            refreshProjectsList();
+                        }
+                    });
                 }
             }
         });
@@ -296,7 +312,7 @@ public class ProjectsFragment extends DA {
         }
 
         dialog.setView(dialogBinding.getRoot());
-        dialog.setPositiveButton("Save", (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
             int sortValue = 0;
             if (sortByName.isChecked()) {
                 sortValue |= ProjectComparator.SORT_BY_NAME;
@@ -314,41 +330,7 @@ public class ProjectsFragment extends DA {
             v.dismiss();
             refreshProjectsList();
         });
-        dialog.setNegativeButton("Cancel", null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
-    }
-
-    private static class ProjectDiffCallback extends DiffUtil.Callback {
-        private final List<HashMap<String, Object>> oldList;
-        private final List<HashMap<String, Object>> newList;
-
-        public ProjectDiffCallback(List<HashMap<String, Object>> oldList, List<HashMap<String, Object>> newList) {
-            this.oldList = oldList;
-            this.newList = newList;
-        }
-
-        @Override
-        public int getOldListSize() {
-            return oldList.size();
-        }
-
-        @Override
-        public int getNewListSize() {
-            return newList.size();
-        }
-
-        @Override
-        public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
-            String oldId = (String) oldList.get(oldItemPosition).get("sc_id");
-            String newId = (String) newList.get(newItemPosition).get("sc_id");
-            return oldId.equals(newId);
-        }
-
-        @Override
-        public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-            HashMap<String, Object> oldItem = oldList.get(oldItemPosition);
-            HashMap<String, Object> newItem = newList.get(newItemPosition);
-            return oldItem.equals(newItem);
-        }
     }
 }

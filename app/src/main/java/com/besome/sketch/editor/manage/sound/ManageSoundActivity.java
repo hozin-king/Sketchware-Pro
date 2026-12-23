@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.view.ViewGroup;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -16,9 +17,7 @@ import java.lang.ref.WeakReference;
 
 import a.a.a.MA;
 import a.a.a.Qp;
-import a.a.a.Yv;
-import a.a.a.mB;
-import a.a.a.ow;
+import a.a.a.UiUtils;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageSoundBinding;
 
@@ -26,8 +25,8 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
 
     private final int TAB_COUNT = 2;
     public ManageSoundBinding binding;
-    public ow projectSounds;
-    public Yv collectionSounds;
+    public ProjectSoundsFragment projectSounds;
+    public CollectionSoundsFragment collectionSounds;
     private String sc_id;
 
     @Override
@@ -39,36 +38,39 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
     }
 
     @Override
-    public void onBackPressed() {
-        if (projectSounds.isSelecting) {
-            projectSounds.setSelecting(false);
-        } else if (collectionSounds.isSelecting()) {
-            collectionSounds.resetSelection();
-        } else {
-            k();
-            try {
-                projectSounds.stopPlayback();
-                collectionSounds.stopPlayback();
-                new Handler().postDelayed(() -> new SaveAsyncTask(this).execute(), 500L);
-            } catch (Exception e) {
-                h();
-            }
-        }
-    }
-
-    @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         binding = ManageSoundBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
         binding.toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
-                onBackPressed();
+            if (!UiUtils.a()) {
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (projectSounds.isSelecting) {
+                    projectSounds.setSelecting(false);
+                } else if (collectionSounds.isSelecting()) {
+                    collectionSounds.resetSelection();
+                } else {
+                    k();
+                    try {
+                        projectSounds.stopPlayback();
+                        collectionSounds.stopPlayback();
+                        new Handler().postDelayed(() -> new SaveAsyncTask(ManageSoundActivity.this).execute(), 500L);
+                    } catch (Exception e) {
+                        h();
+                    }
+                }
             }
         });
         sc_id = savedInstanceState == null ? getIntent().getStringExtra("sc_id") : savedInstanceState.getString("sc_id");
@@ -84,6 +86,7 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
         super.onResume();
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 
@@ -155,9 +158,9 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
         public Object instantiateItem(@NonNull ViewGroup viewGroup, int position) {
             Fragment fragment = (Fragment) super.instantiateItem(viewGroup, position);
             if (position != 0) {
-                collectionSounds = (Yv) fragment;
+                collectionSounds = (CollectionSoundsFragment) fragment;
             } else {
-                projectSounds = (ow) fragment;
+                projectSounds = (ProjectSoundsFragment) fragment;
             }
             return fragment;
         }
@@ -165,7 +168,7 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
         @Override
         @NonNull
         public Fragment getItem(int position) {
-            return position == 0 ? new ow() : new Yv();
+            return position == 0 ? new ProjectSoundsFragment() : new CollectionSoundsFragment();
         }
 
         @Override

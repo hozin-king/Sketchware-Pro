@@ -1,5 +1,6 @@
 package a.a.a;
 
+import static com.besome.sketch.Config.VAR_DEFAULT_TARGET_SDK_VERSION;
 import static dev.aldi.sayuti.block.ExtraBlockFile.getExtraBlockData;
 
 import android.text.TextUtils;
@@ -111,6 +112,41 @@ public class Jx {
         return Lx.j(new Fx(projectFileBean.getActivityName(), buildConfig, blocks, isViewBindingEnabled).a(), false);
     }
 
+    /**
+     * @return Code for the {@code initializeLogic()} method: the canonical "On activity create"
+     * event (stored under {@code onCreate_initializeLogic}) plus any blocks stored under the
+     * legacy duplicate key {@code initializeLogic_initializeLogic}, which a pre-fix
+     * {@code AddEventActivity} could create.
+     */
+    public String initializeLogicMethod() {
+        StringBuilder sb = new StringBuilder();
+        // Legacy duplicate first: before the #2120 fix the legacy body ran in
+        // initialize(Bundle), i.e. BEFORE the canonical event in initializeLogic().
+        // Preserve that relative order so field writes in one body are visible to the other.
+        String legacyDuplicate = initializeLogic();
+        if (!TextUtils.isEmpty(legacyDuplicate)) {
+            // Guard: the legacy duplicate key predates the #2120 fix and only exists in old
+            // projects. Its body passes user-entered "add source directly" text through
+            // unchecked; a top-level return in it would make the following canonical body
+            // unreachable and the generated method uncompilable - skip the legacy body
+            // in that case rather than emitting broken code.
+            boolean legacyReturns = false;
+            for (String line : legacyDuplicate.split("\n")) {
+                if (line.trim().equals("return;")) {
+                    legacyReturns = true;
+                    break;
+                }
+            }
+            if (!legacyReturns) {
+                sb.append(legacyDuplicate).append(EOL);
+            }
+        }
+        if (!onCreateEventCode.isEmpty()) {
+            sb.append(onCreateEventCode);
+        }
+        return sb.toString();
+    }
+
     private void extraVariables() {
         for (Map.Entry<String, ArrayList<BlockBean>> blocks : jC.a(projectDataManager.a).b(projectFileBean.getJavaName()).entrySet()) {
             for (BlockBean block : blocks.getValue()) {
@@ -179,6 +215,23 @@ public class Jx {
         addFieldsDeclaration();
         addDrawerComponentInitializer();
         initializeEventsCodeGenerator();
+        int targetSdk = VAR_DEFAULT_TARGET_SDK_VERSION;
+        try {
+            targetSdk = Integer.parseInt(settings.getValue(
+                    ProjectSettings.SETTING_TARGET_SDK_VERSION,
+                    String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
+        } catch (NumberFormatException ignored) {
+        }
+        boolean applyWindowInsets = targetSdk >= 35;
+        boolean hasDrawer = projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER);
+        boolean hasToolbar = projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR) && buildConfig.g;
+        boolean hasBottomNavigation = false;
+        for (ViewBean viewBean : projectDataManager.d(projectFileBean.getXmlName())) {
+            if (viewBean.type == ViewBeans.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW) {
+                hasBottomNavigation = true;
+                break;
+            }
+        }
         addMoreBlockCodes();
         addAdapterCode();
         addRequestCodeConstants();
@@ -221,7 +274,7 @@ public class Jx {
             addImport("android.Manifest");
             addImport("android.content.pm.PackageManager");
         }
-        if (isAndroidStudioExport && isViewBindingEnabled) {
+        if (isViewBindingEnabled) {
             addImport(packageName + ".databinding.*");
         }
 
@@ -414,7 +467,13 @@ public class Jx {
             // Adds initializeLogic() call too, don't worry
             sb.append(permissionManager.writePermission(buildConfig.g, buildConfig.a(projectFileBean.getActivityName()).c));
         } else {
-            sb.append("initializeLogic();").append(EOL);
+            if (isViewBindingEnabled) {
+                // Binding mode has no `_view` variable in onCreateView (it declares
+                // `binding` instead) - pass the root from the binding.
+                sb.append("initializeLogic(_savedInstanceState, binding.getRoot());").append(EOL);
+            } else {
+                sb.append("initializeLogic(_savedInstanceState, _view);").append(EOL);
+            }
             if (isViewBindingEnabled) {
                 sb.append("return binding.getRoot();").append(EOL);
             } else {
@@ -429,7 +488,7 @@ public class Jx {
             sb.append("public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {").append(EOL);
             sb.append("super.onRequestPermissionsResult(requestCode, permissions, grantResults);").append(EOL);
             sb.append("if (requestCode == 1000) {").append(EOL);
-            sb.append("initializeLogic();").append(EOL);
+            sb.append("initializeLogic(null);").append(EOL);
             sb.append("}").append(EOL);
             sb.append("}").append(EOL);
         }
@@ -440,10 +499,9 @@ public class Jx {
         } else {
             sb.append("private void initialize(Bundle _savedInstanceState) {");
         }
-        if (!TextUtils.isEmpty(initializeLogic())) {
-            sb.append(EOL);
-            sb.append(initializeLogic());
-        }
+        // Note: initializeLogic() blocks belong in the initializeLogic() method, not here.
+        // The default "On activity create" event is emitted into initializeLogic(); see
+        // initializeLogicMethod().
 
         for (String value : initializeMethodCode) {
             if (!value.isEmpty()) {
@@ -457,6 +515,18 @@ public class Jx {
                 sb.append(EOL);
                 sb.append(componentInitializer);
             }
+        }
+
+        if (applyWindowInsets && !isFragment) {
+            sb.append(EOL);
+            sb.append("SketchwareUtil.applyEdgeToEdgeInsets(this, ")
+                    .append(hasDrawer)
+                    .append(", ")
+                    .append(hasBottomNavigation)
+                    .append(", ")
+                    .append(hasToolbar ? "findViewById(R.id._app_bar)" : "null")
+                    .append(");")
+                    .append(EOL);
         }
 
         String hxG = eventManager.generateViewEvents();
@@ -490,9 +560,17 @@ public class Jx {
         sb.append(EOL);
         sb.append("}").append(EOL);
         sb.append(EOL);
-        sb.append("private void initializeLogic() {").append(EOL);
-        if (!onCreateEventCode.isEmpty()) {
-            sb.append(onCreateEventCode).append(EOL);
+        // The legacy "On activity create" duplicate body (initializeLogic_initializeLogic,
+        // emitted by initializeLogicMethod()) references _savedInstanceState (and _view for
+        // fragments) because it used to run inside initialize(Bundle). Pass them through so
+        // user-entered raw source in that body still resolves.
+        if (isFragment) {
+            sb.append("private void initializeLogic(Bundle _savedInstanceState, View _view) {").append(EOL);
+        } else {
+            sb.append("private void initializeLogic(Bundle _savedInstanceState) {").append(EOL);
+        }
+        if (!TextUtils.isEmpty(initializeLogicMethod())) {
+            sb.append(initializeLogicMethod()).append(EOL);
         }
         sb.append("}").append(EOL);
 

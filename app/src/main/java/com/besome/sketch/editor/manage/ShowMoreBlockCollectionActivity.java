@@ -7,7 +7,6 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
@@ -20,7 +19,7 @@ import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import java.util.ArrayList;
 import java.util.HashMap;
 
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.NB;
 import a.a.a.Pp;
 import a.a.a.Rs;
@@ -38,7 +37,6 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
 
     private String moreBlockName;
     private BlockPane pane;
-    private EditText moreBlockNameEditorText;
     private NB moreBlockNameValidator;
     private ManageCollectionShowBlockBinding binding;
 
@@ -116,14 +114,14 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
         binding.layoutButton.measure(0, 0);
         binding.editor.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ((height - GB.a((Context) this)) - GB.f(this)) - binding.layoutButton.getMeasuredHeight()));
+                ((height - DeviceUtils.a((Context) this)) - DeviceUtils.f(this)) - binding.layoutButton.getMeasuredHeight()));
         binding.editor.requestLayout();
     }
 
     @Override
     public void onClick(View v) {
         if (v.getId() == R.id.save_button && moreBlockNameValidator.b()) {
-            Pp.h().a(moreBlockName, Helper.getText(moreBlockNameEditorText), true);
+            Pp.h().a(moreBlockName, Helper.getText(binding.edInput), true);
             bB.a(getApplicationContext(), Helper.getResString(R.string.design_manager_message_edit_complete), bB.TOAST_NORMAL).show();
             finish();
         }
@@ -142,7 +140,7 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
         setContentView(binding.getRoot());
 
         setSupportActionBar(binding.toolbar);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.design_manager_block_detail_actionbar_title));
+        getSupportActionBar().setTitle(R.string.design_manager_block_detail_actionbar_title);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         binding.toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
@@ -151,14 +149,11 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
         binding.editor.setScrollEnabled(true);
         pane = binding.editor.getBlockPane();
 
-        moreBlockNameEditorText = binding.edInput.getEditText();
-        moreBlockNameEditorText.setPrivateImeOptions("defaultInputmode=english;");
-        moreBlockNameEditorText.setText(moreBlockName);
-        binding.edInput.setHint(Helper.getResString(R.string.design_manager_block_hint_enter_block_name));
+        binding.edInput.setText(moreBlockName);
 
         binding.saveButton.setText(Helper.getResString(R.string.common_word_save));
         binding.saveButton.setOnClickListener(this);
-        moreBlockNameValidator = new NB(this, binding.edInput.getTextInputLayout(), Pp.h().g());
+        moreBlockNameValidator = new NB(this, binding.tiInput, Pp.h().g());
     }
 
     @Override
@@ -177,7 +172,7 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
             addBlocks(moreBlock.blocks);
             resizeBottomViews();
         } else {
-            SketchwareUtil.toastError("Can't open corrupt More Block");
+            SketchwareUtil.toastError(Helper.getResString(R.string.show_more_block_collection_cant_open_corrupt_more_block));
             finish();
         }
     }
@@ -188,7 +183,7 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        MenuItem saveImageItem = menu.add(0, 12, 0, "Save image");
+        MenuItem saveImageItem = menu.add(0, 12, 0, R.string.show_block_collection_save_image);
         saveImageItem.setIcon(R.drawable.full_image_48);
         saveImageItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 
@@ -199,9 +194,9 @@ public class ShowMoreBlockCollectionActivity extends BaseAppCompatActivity imple
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == 12) {
             if (ImageFactory.saveBitmap(binding.editor.getChildAt(0), moreBlockName).exists()) {
-                SketchwareUtil.toast("Saved image to /Internal storage/sketchware/saved_block/" + moreBlockName + ".png!");
+                SketchwareUtil.toast(Helper.getResString(R.string.show_block_collection_saved_block_image_to, moreBlockName));
             } else {
-                SketchwareUtil.toastError("Couldn't save image");
+                SketchwareUtil.toastError(Helper.getResString(R.string.show_block_collection_couldnt_save_image));
             }
         }
 

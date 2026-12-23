@@ -16,6 +16,7 @@ import com.besome.sketch.beans.EventBean;
 import com.besome.sketch.beans.LayoutBean;
 import com.besome.sketch.beans.ProjectFileBean;
 import com.besome.sketch.beans.ViewBean;
+import com.besome.sketch.editor.PropertyActivity;
 import com.besome.sketch.editor.manage.image.ManageImageActivity;
 
 import java.util.ArrayList;
@@ -30,13 +31,21 @@ import a.a.a.Kw;
 import a.a.a.Lw;
 import a.a.a.cC;
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.oq;
 import mod.hey.studios.project.ProjectSettings;
 import mod.pranav.viewbinding.ViewBindingBuilder;
 import pro.sketchware.R;
+import pro.sketchware.utility.FontUtil;
+import pro.sketchware.utility.InjectAttributeHandler;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickListener {
+
+    private static final Pattern INJECT_ATTR_PATTERN =
+            Pattern.compile("([\\w:.-]+)\\s*=\\s*(?:\"[^\"]*\"|'[^']*')");
     private final boolean b = false;
     private final HashMap<String, View> f = new HashMap<>();
     private String sc_id;
@@ -104,6 +113,7 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
             case "property_text_size" -> setupSelectorProperty(property, bean.text.textSize);
             case "property_text_style" -> setupSelectorProperty(property, bean.text.textType);
             case "property_text_color" -> setupColorPropertyWithRes(property, bean.text.resTextColor, bean.text.textColor);
+            case "property_font" -> setupFontProperty(property, getFontValue(bean));
             case "property_hint" -> setupInputProperty(property, bean.text.hint);
             case "property_hint_color" -> setupColorPropertyWithRes(property, bean.text.resHintColor, bean.text.hintColor);
             case "property_single_line" -> setupSwitchProperty(property, bean.text.singleLine);
@@ -261,9 +271,10 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
         boolean isSameView = c != null && c.id.equals(bean.id);
         c = bean;
         Cx.a().b(c.getClassInfo().getClassName());
-        
+
+        // Always remove views to clear empty-state labels or stale items
+        removeAllViews();
         if (!isSameView) {
-            removeAllViews();
             f.clear();
         }
         
@@ -412,6 +423,39 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
         if (drawableItem.getParent() == null) {
             addView(drawableItem);
         }
+    }
+
+    private void setupFontProperty(String key, String value) {
+        View cachedItem = f.get(key);
+        PropertyFontItem fontItem = cachedItem instanceof PropertyFontItem ? (PropertyFontItem) cachedItem : null;
+        if (fontItem == null) {
+            if (cachedItem != null && cachedItem.getParent() != null) {
+                ((ViewGroup) cachedItem.getParent()).removeView(cachedItem);
+            }
+            fontItem = new PropertyFontItem(getContext(), !b);
+            fontItem.setOrientationItem(getOrientation());
+            fontItem.setKey(key);
+            fontItem.setTag(key);
+            fontItem.setOnPropertyValueChangeListener(this);
+            f.put(key, fontItem);
+        }
+        fontItem.setFonts(FontUtil.listResFontNames(sc_id));
+        fontItem.setValue(value);
+
+        if (fontItem.getParent() == null) {
+            addView(fontItem);
+        }
+    }
+
+    private String getFontValue(ViewBean bean) {
+        if (bean.parentAttributes == null) {
+            return PropertyFontItem.NONE_VALUE;
+        }
+        String fontFamily = bean.parentAttributes.get("android:fontFamily");
+        if (fontFamily != null && fontFamily.startsWith("@font/")) {
+            return fontFamily.substring("@font/".length());
+        }
+        return PropertyFontItem.NONE_VALUE;
     }
 
     private void setupImageAndTransformProperties(ViewBean bean) {
@@ -721,6 +765,7 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
             setupPropertyByKey(bean, "property_text_size");
             setupPropertyByKey(bean, "property_text_style");
             setupPropertyByKey(bean, "property_text_color");
+            setupPropertyByKey(bean, "property_font");
             if (classInfo.b("EditText")) {
                 setupPropertyByKey(bean, "property_hint");
                 setupPropertyByKey(bean, "property_hint_color");
@@ -904,6 +949,23 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
                 } else if (image_item.getKey().equals("property_background_resource")) {
                     bean.layout.backgroundResource = image_item.getValue();
                 }
+            } else if (view instanceof PropertyFontItem fontItem) {
+                if (fontItem.getKey().equals("property_font")) {
+                    if (bean.parentAttributes == null) {
+                        bean.parentAttributes = new HashMap<>();
+                    }
+                    String value = fontItem.getValue();
+                    boolean removeInjectedFont;
+                    if (PropertyFontItem.NONE_VALUE.equals(value)) {
+                        removeInjectedFont = bean.parentAttributes.remove("android:fontFamily") != null;
+                    } else {
+                        bean.parentAttributes.put("android:fontFamily", "@font/" + value);
+                        removeInjectedFont = true;
+                    }
+                    if (removeInjectedFont && new InjectAttributeHandler(bean).contains("fontFamily")) {
+                        bean.inject = removeInjectedFontFamily(bean.inject);
+                    }
+                }
             } else if (view instanceof PropertySizeItem sizeItem) {
                 if (sizeItem.getKey().equals("property_divider_height")) {
                     bean.dividerHeight = sizeItem.getValue();
@@ -924,27 +986,61 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
             }
 
             if (e.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                for (EventBean eventBean : jC.a(sc_id).g(e.getJavaName())) {
-                    if (eventBean.targetId.equals(bean.preId)) {
-                        eventBean.targetId = bean.id;
+                // Remap logic keys by owning event, not by text prefix: view ids may contain
+                // underscores, so a naive "startsWith(preId + "_")" would also move keys of
+                // OTHER views (e.g. renaming "button" would hijack "button_extra_onClick").
+                // Rule: a key that is currently owned by another EventBean is never touched;
+                // any other <preId>_<...> key of this view (including events its converted
+                // widget class no longer offers, and legacy drawer raw-id keys) moves with it.
+                HashMap<String, ArrayList<BlockBean>> beanMap = jC.a(sc_id).b(e.getJavaName());
+                ArrayList<EventBean> eventBeans = jC.a(sc_id).g(e.getJavaName());
+
+                // Snapshot orphan candidates BEFORE the event pass moves keys: after the pass,
+                // a moved key (e.g. button_onClick -> button_new_onClick) would still start with
+                // the old prefix and get moved a second time (button_new_new_onClick).
+                java.util.ArrayList<String> orphanCandidates = new java.util.ArrayList<>(beanMap.keySet());
+
+                java.util.HashSet<String> foreignKeys = new java.util.HashSet<>();
+                for (EventBean eventBean : eventBeans) {
+                    if (!eventBean.targetId.equals(bean.preId)
+                            && !eventBean.targetId.equals("_drawer_" + bean.preId)) {
+                        foreignKeys.add(eventBean.targetId + "_" + eventBean.eventName);
                     }
                 }
 
-                HashMap<String, ArrayList<BlockBean>> beanMap = jC.a(sc_id).b(e.getJavaName());
+                for (EventBean eventBean : eventBeans) {
+                    boolean isMain = eventBean.targetId.equals(bean.preId);
+                    boolean isDrawer = eventBean.targetId.equals("_drawer_" + bean.preId);
+                    if (isMain || isDrawer) {
+                        String newTargetId = isDrawer ? "_drawer_" + bean.id : bean.id;
+                        String oldKey = eventBean.targetId + "_" + eventBean.eventName;
+                        eventBean.targetId = newTargetId;
+                        String newKey = newTargetId + "_" + eventBean.eventName;
+                        if (!newKey.equals(oldKey) && beanMap.containsKey(oldKey)) {
+                            beanMap.put(newKey, beanMap.remove(oldKey));
+                        }
+                    }
+                }
 
-                for (String events : oq.getEventsForClass(bean.getClassInfo())) {
-                    StringBuilder eventBodyBuilder = new StringBuilder();
-                    eventBodyBuilder.append(bean.preId);
-                    eventBodyBuilder.append("_");
-                    eventBodyBuilder.append(events);
-                    String body = eventBodyBuilder.toString();
-                    if (beanMap.containsKey(body)) {
-                        eventBodyBuilder = new StringBuilder();
-                        eventBodyBuilder.append(bean.id);
-                        eventBodyBuilder.append("_");
-                        eventBodyBuilder.append(events);
-                        beanMap.put(eventBodyBuilder.toString(), beanMap.get(body));
-                        beanMap.remove(body);
+                // Orphan sweep: logic stored under this view's old id whose owning EventBean
+                // no longer exists (events offered before a widget "convert", legacy drawer
+                // keys). Owned-by-others keys and activity-level keys are left alone.
+                String drawerPrefix = "_drawer_" + bean.preId + "_";
+                String plainPrefix = bean.preId + "_";
+                for (String key : orphanCandidates) {
+                    // Skip keys the event pass already moved (no longer present) and keys it
+                    // just created under the new id.
+                    if (!beanMap.containsKey(key)) continue;
+                    String remapped = null;
+                    if (!key.equals("onCreate_initializeLogic") && !foreignKeys.contains(key)) {
+                        if (key.startsWith(plainPrefix)) {
+                            remapped = bean.id + key.substring(plainPrefix.length() - 1);
+                        } else if (key.startsWith(drawerPrefix)) {
+                            remapped = "_drawer_" + bean.id + key.substring(drawerPrefix.length() - 1);
+                        }
+                    }
+                    if (remapped != null && !beanMap.containsKey(remapped)) {
+                        beanMap.put(remapped, beanMap.remove(key));
                     }
                 }
 
@@ -1073,6 +1169,23 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
     }
 
 
+    private static String removeInjectedFontFamily(String inject) {
+        if (inject == null || inject.isEmpty()) {
+            return inject;
+        }
+        Matcher matcher = INJECT_ATTR_PATTERN.matcher(inject);
+        StringBuffer result = new StringBuffer();
+        while (matcher.find()) {
+            if ("android:fontFamily".equals(matcher.group(1))) {
+                matcher.appendReplacement(result, "");
+            } else {
+                matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(result);
+        return result.toString().trim();
+    }
+
     public void setProjectSettings(ProjectSettings settings) {
         this.settings = settings;
     }
@@ -1087,11 +1200,15 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
 
     @Override
     public void onClick(View v) {
-        if (!mB.a() && !b) {
-            Intent intent = new Intent(getContext(), ManageImageActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            intent.putExtra("sc_id", sc_id);
-            ((Activity) getContext()).startActivityForResult(intent, 209);
+        if (!UiUtils.a() && !b) {
+            if (getContext() instanceof PropertyActivity) {
+                ((PropertyActivity) getContext()).p();
+            } else if (getContext() instanceof Activity) {
+                Intent intent = new Intent(getContext(), ManageImageActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                intent.putExtra("sc_id", sc_id);
+                getContext().startActivity(intent);
+            }
         }
     }
 }

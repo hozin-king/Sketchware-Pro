@@ -1,8 +1,6 @@
 // ImportIconActivity.java
 package pro.sketchware.activities.importicon;
 
-import pro.sketchware.R;
-
 import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -46,8 +44,8 @@ import java.util.stream.Stream;
 
 import a.a.a.KB;
 import a.a.a.MA;
-import a.a.a.WB;
-import a.a.a.mB;
+import a.a.a.ResNameValidator;
+import a.a.a.UiUtils;
 import a.a.a.oB;
 import a.a.a.uq;
 import a.a.a.wq;
@@ -69,7 +67,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
     private static final String ICON_TYPE_ROUND = "round";
     private static final String ICON_TYPE_BASELINE = "baseline";
     private String iconName;
-    private WB iconNameValidator;
+    private ResNameValidator iconNameValidator;
     private MenuItem search;
     private SearchView searchView;
     private final OnBackPressedCallback searchViewCloser = new OnBackPressedCallback(true) {
@@ -138,7 +136,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 onBackPressed();
             }
         });
@@ -147,6 +145,9 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
         alreadyAddedImageNames = getIntent().getStringArrayListExtra("imageNames");
 
         binding.imageList.setLayoutManager(new SafeGridLayoutManager(getBaseContext(), getGridLayoutColumnCount()));
+        binding.imageList.setHasFixedSize(true);
+        binding.imageList.setItemViewCacheSize(20);
+        binding.imageList.getRecycledViewPool().setMaxRecycledViews(0, 30);
         adapter = new IconAdapter(this, selected_icon_type, selected_color, this);
         binding.imageList.setAdapter(adapter);
         k();
@@ -185,7 +186,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
         getMenuInflater().inflate(R.menu.menu_import_icon, menu);
         search = menu.findItem(R.id.menu_find);
         searchView = (SearchView) search.getActionView();
-        searchView.setQueryHint("Search");
+        searchView.setQueryHint(getString(R.string.search));
         searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
             @Override
             public boolean onQueryTextSubmit(String query) {
@@ -237,7 +238,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
         icons = new ArrayList<>();
         currentPage = 0; // Reset currentPage to zero
         isLastPage = false;
-        Log.d("icons", allIconPaths.toString());
+        Log.d("icons", "Found " + allIconPaths.size() + " icons");
         runOnUiThread(this::loadMoreItems);
     }
 
@@ -295,9 +296,9 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
 
         var dialog = new MaterialAlertDialogBuilder(this)
                 .setView(dialogBinding.getRoot())
-                .setTitle("Filter icons")
-                .setNegativeButton("Cancel", (dialogInterface, i) -> dialogInterface.dismiss())
-                .setPositiveButton("Apply", null)
+                .setTitle(R.string.common_word_filter_icons)
+                .setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss())
+                .setPositiveButton(R.string.import_icon_apply, null)
                 .create();
         dialog.setView(dialogBinding.getRoot());
 
@@ -348,7 +349,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
             });
             colorPicker.materialColorAttr((attr, attrColor) -> {
                 attr = "?attr/" + attr;
-                selected_color = PropertiesUtil.parseColor(new ColorsEditorManager().getColorValue(getApplicationContext(), attr, 3));
+                selected_color = PropertiesUtil.parseColor(new ColorsEditorManager(sc_id).getColorValue(getApplicationContext(), attr, 3));
                 selected_color_hex = attr;
                 dialogBinding.selectColour.setText(selected_color_hex);
                 adapter.setSelectedColor(selected_color);
@@ -414,8 +415,8 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
         var dialog = new MaterialAlertDialogBuilder(this)
                 .setView(dialogBinding.getRoot())
                 .setTitle(R.string.common_word_save)
-                .setNegativeButton("Cancel", (dialogInterface, i) -> dialogInterface.dismiss())
-                .setPositiveButton("Save", null)
+                .setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss())
+                .setPositiveButton(R.string.common_word_save, null)
                 .create();
 
         dialog.setOnShowListener(dialogInterface -> {
@@ -444,7 +445,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
 
         svgUtils.loadImage(dialogBinding.icon, adapter.getCurrentList().get(iconPosition).second + File.separator + selected_icon_type + ".svg");
         dialogBinding.icon.setColorFilter(selected_color, PorterDuff.Mode.SRC_IN);
-        iconNameValidator = new WB(getApplicationContext(), dialogBinding.textInputLayout, uq.b, alreadyAddedImageNames);
+        iconNameValidator = new ResNameValidator(getApplicationContext(), dialogBinding.textInputLayout, uq.b, alreadyAddedImageNames);
         dialogBinding.licenceInfo.setOnClickListener(v -> {
             Uri webpage = Uri.parse("https://www.apache.org/licenses/LICENSE-2.0.txt");
             Intent intent = new Intent(Intent.ACTION_VIEW, webpage);
@@ -459,7 +460,7 @@ public class ImportIconActivity extends BaseAppCompatActivity implements IconAda
 
     @Override
     public void onIconSelected(int position) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             if (adapter == null || position < 0 || position >= adapter.getCurrentList().size()) {
                 return;
             }

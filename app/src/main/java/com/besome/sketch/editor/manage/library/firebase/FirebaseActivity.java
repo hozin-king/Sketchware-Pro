@@ -12,6 +12,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.Toolbar;
@@ -20,15 +21,14 @@ import com.besome.sketch.beans.ProjectLibraryBean;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.bB;
 import a.a.a.iC;
 import a.a.a.kv;
 import a.a.a.lv;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.mv;
 import a.a.a.nv;
-import mod.hey.studios.util.Helper;
 import mod.jbk.editor.manage.library.LibrarySettingsImporter;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageLibraryFirebaseBinding;
@@ -103,7 +103,7 @@ public class FirebaseActivity extends BaseAppCompatActivity implements View.OnCl
     private void openDocumentation() {
         String docUrl = step.getDocUrl();
         if (!docUrl.isEmpty()) {
-            if (GB.h(getApplicationContext())) {
+            if (DeviceUtils.h(getApplicationContext())) {
                 try {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -123,7 +123,7 @@ public class FirebaseActivity extends BaseAppCompatActivity implements View.OnCl
     }
 
     private void openFirebaseConsole() {
-        if (GB.h(getApplicationContext())) {
+        if (DeviceUtils.h(getApplicationContext())) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -142,25 +142,15 @@ public class FirebaseActivity extends BaseAppCompatActivity implements View.OnCl
     }
 
     @Override
-    public void onBackPressed() {
-        if (stepNumber > STEP_1) {
-            setStep(--stepNumber);
-        } else {
-            setResult(Activity.RESULT_CANCELED);
-            finish();
-        }
-    }
-
-    @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             int id = v.getId();
             if (id == R.id.btn_open_doc) {
                 openDocumentation();
             } else if (id == R.id.cv_console) {
                 openFirebaseConsole();
             } else if (id == R.id.img_backbtn || id == R.id.tv_prevbtn) {
-                onBackPressed();
+                getOnBackPressedDispatcher().onBackPressed();
             } else if (id == R.id.tv_nextbtn) {
                 onNextPressed();
             } else if (id == R.id.btn_import) {
@@ -195,17 +185,29 @@ public class FirebaseActivity extends BaseAppCompatActivity implements View.OnCl
         toolbar = binding.toolbar.toolbar;
         setSupportActionBar(toolbar);
         binding.toolbar.layoutMainLogo.setVisibility(View.GONE);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.change_firebase_config_title));
+        getSupportActionBar().setTitle(R.string.change_firebase_config_title);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
-        toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (stepNumber > STEP_1) {
+                    setStep(--stepNumber);
+                } else {
+                    setResult(Activity.RESULT_CANCELED);
+                    finish();
+                }
+            }
+        });
 
         if (savedInstanceState != null) {
             sc_id = savedInstanceState.getString("sc_id");
         } else {
             sc_id = getIntent().getStringExtra("sc_id");
         }
-        String titleStep1 = getString(R.string.design_library_firebase_setting_step1_title);
+        String titleStep1 = getString(R.string.common_word_project_settings);
         String titleStep2 = getString(R.string.design_library_firebase_setting_step2_title);
         String titleStep3 = getString(R.string.design_library_firebase_setting_step3_title);
         String descriptionStep1 = getString(R.string.design_library_firebase_setting_step1_desc);
@@ -216,7 +218,7 @@ public class FirebaseActivity extends BaseAppCompatActivity implements View.OnCl
 
         cv_console.setOnClickListener(this);
         tv_goto_console.setText(R.string.design_library_firebase_button_goto_firebase_console);
-        icon.setImageResource(R.drawable.widget_firebase);
+        icon.setImageResource(R.drawable.ic_mtrl_firebase);
 
         btn_open_doc.setText(R.string.common_word_go_to_documentation);
         btn_open_doc.setOnClickListener(this);
@@ -269,7 +271,7 @@ public class FirebaseActivity extends BaseAppCompatActivity implements View.OnCl
         dialog.setTitle(R.string.title_compatible_chrome_browser);
         dialog.setMessage(R.string.message_compatible_chrome_brower);
         dialog.setPositiveButton(R.string.common_word_ok, (v, which) -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setData(Uri.parse("market://details?id=com.android.chrome"));
                 startActivity(intent);

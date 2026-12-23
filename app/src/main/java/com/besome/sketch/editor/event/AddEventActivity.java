@@ -35,11 +35,12 @@ import a.a.a.bB;
 import a.a.a.gB;
 import a.a.a.jC;
 import a.a.a.jq;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.oq;
 import a.a.a.rs;
 import a.a.a.wB;
 import dev.chrisbanes.insetter.Insetter;
+import mod.hilal.saif.events.EventsHandler;
 import pro.sketchware.databinding.FrLogicListCategoryIconItemBinding;
 import pro.sketchware.databinding.FrLogicListItemAddeventBinding;
 import pro.sketchware.databinding.FrLogicListPreviewWithEventItemBinding;
@@ -99,14 +100,27 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
     }
 
     private void initialize() {
+        // Re-read the custom Events / Listeners so that Events created in the
+        // Event Manager are available without restarting the app
+        EventsHandler.refreshCachedCustomEvents();
+        EventsHandler.refreshCachedCustomListeners();
+        oq.refreshActivityEvents();
+
         addableEtcEvents.clear();
         addableActivityEvents.clear();
         addableComponentEvents.clear();
         addableDrawerViewEvents.clear();
-        addableEtcEvents.clear();
+        addableViewEvents.clear();
         eventsToAdd.clear();
 
         for (var activityEvent : oq.getAllActivityEvents()) {
+            // "initializeLogic" is the implicit default event (targetId "onCreate") that
+            // always exists; offering it again here would create a duplicate event whose
+            // blocks compile into initialize(Bundle) instead of initializeLogic().
+            if (activityEvent.equals("initializeLogic")) {
+                continue;
+            }
+
             boolean exists = false;
             for (var existingEvent : jC.a(sc_id).g(projectFile.getJavaName())) {
                 if (existingEvent.eventType == EventBean.EVENT_TYPE_ACTIVITY
@@ -170,6 +184,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB) && (fab = jC.a(sc_id).h(projectFile.getXmlName())) != null) {
             for (String fabEvent : oq.getEventsForClass(fab.getClassInfo())) {
                 boolean exists = false;
+                Set<String> toNotAdd = new Ox(new jq(), projectFile).readAttributesToReplace(fab);
                 for (var existingFabEvent : jC.a(sc_id).g(projectFile.getJavaName())) {
                     if (existingFabEvent.eventType == EventBean.EVENT_TYPE_VIEW
                             && fab.id.equals(existingFabEvent.targetId)
@@ -178,7 +193,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                         break;
                     }
                 }
-                if (!exists) {
+                if (!exists && !toNotAdd.contains("android:id")) {
                     addableViewEvents.add(new EventBean(EventBean.EVENT_TYPE_VIEW, fab.type, fab.id, fabEvent));
                 }
             }
@@ -191,15 +206,25 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                     for (String drawerViewEvent : oq.getEventsForClass(drawerView.getClassInfo())) {
                         boolean exists = false;
                         for (var existingEvent : jC.a(sc_id).g(projectFile.getJavaName())) {
+                            // Match the namespaced target too: NEW drawer events store
+                            // "_drawer_" + id, legacy ones store the raw id - both mean
+                            // "this drawer widget already has this event".
+                            boolean sameTarget = drawerView.id.equals(existingEvent.targetId)
+                                    || ("_drawer_" + drawerView.id).equals(existingEvent.targetId);
                             if (existingEvent.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW
-                                    && drawerView.id.equals(existingEvent.targetId)
+                                    && sameTarget
                                     && drawerViewEvent.equals(existingEvent.eventName)) {
                                 exists = true;
                                 break;
                             }
                         }
                         if (!exists && !toNotAdd.contains("android:id")) {
-                            addableDrawerViewEvents.add(new EventBean(EventBean.EVENT_TYPE_DRAWER_VIEW, drawerView.type, drawerView.id, drawerViewEvent));
+                            // Namespace the logic key: a main-XML view and a drawer view can
+                            // share the same id, and both used to compile into the single
+                            // <id>_<event> logic (blocks duplicated into both listeners,
+                            // editing/deleting one destroying the other). The "_drawer_" prefix
+                            // keeps the keys separate; Hx strips it when resolving the Event.
+                            addableDrawerViewEvents.add(new EventBean(EventBean.EVENT_TYPE_DRAWER_VIEW, drawerView.type, "_drawer_" + drawerView.id, drawerViewEvent));
                         }
                     }
                 }
@@ -220,6 +245,13 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 binding.moreblockLayout.setVisibility(View.GONE);
                 binding.eventList.setVisibility(View.VISIBLE);
             }
+        } else if (categoryAdapter.lastSelectedCategory >= 0 && categoryAdapter.lastSelectedCategory < categories.size()) {
+            eventAdapter.setEvents(categories.get(categoryAdapter.lastSelectedCategory));
+            if (categoryAdapter.lastSelectedCategory == 4) {
+                binding.moreblockLayout.setVisibility(View.VISIBLE);
+                binding.emptyMessage.setVisibility(View.GONE);
+                binding.eventList.setVisibility(View.GONE);
+            }
         }
         if (eventAdapter != null) {
             eventAdapter.notifyDataSetChanged();
@@ -229,7 +261,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
     @Override
     public void onClick(View v) {
         boolean finished = false;
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             int id = v.getId();
             if (id == R.id.add_button) {
                 if (!eventsToAdd.isEmpty() || !moreBlockView.a()) {
@@ -359,7 +391,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
             e = true;
             holder.binding.eventsPreview.removeAllViews();
             holder.binding.eventsPreview.setVisibility(View.VISIBLE);
-            EventBean event = categories.get(categoryAdapter.lastSelectedCategory).get(position);
+            EventBean event = events.get(position);
             ImageView imageView = new ImageView(holder.itemView.getContext());
             LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             layoutParams.setMargins(0, 0, (int) wB.a(getApplicationContext(), 2.0f), 0);
@@ -423,9 +455,10 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 super(binding.getRoot());
                 this.binding = binding;
                 binding.getRoot().setOnClickListener(v -> {
-                    if (!mB.a()) {
+                    if (!UiUtils.a()) {
                         lastSelectedEvent = getLayoutPosition();
-                        EventBean event = categories.get(categoryAdapter.lastSelectedCategory).get(lastSelectedEvent);
+                        if (lastSelectedEvent < 0 || lastSelectedEvent >= events.size()) return;
+                        EventBean event = events.get(lastSelectedEvent);
                         if (event.isSelected) {
                             event.isSelected = false;
                             eventsToAdd.remove(event);
@@ -444,7 +477,8 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 });
                 binding.checkbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
                     lastSelectedEvent = getLayoutPosition();
-                    EventBean event = categories.get(categoryAdapter.lastSelectedCategory).get(lastSelectedEvent);
+                    if (lastSelectedEvent < 0 || lastSelectedEvent >= events.size()) return;
+                    EventBean event = events.get(lastSelectedEvent);
                     if (!event.isSelected && isChecked) {
                         event.isSelected = true;
                         eventsToAdd.add(event);

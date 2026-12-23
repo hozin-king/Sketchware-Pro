@@ -15,6 +15,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -92,11 +93,11 @@ public class LogicClickListener implements View.OnClickListener {
 
     private void addCustomVariable() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        dialog.setTitle("Add a new custom variable");
+        dialog.setTitle(R.string.title_add_a_new_custom_variable);
 
         AddCustomVariableBinding binding = AddCustomVariableBinding.inflate(logicEditor.getLayoutInflater());
 
-        binding.modifierLayout.setHelperText("Enter modifier e.g. private, public, public static, or empty (package private).");
+        binding.modifierLayout.setHelperText(Helper.getResString(R.string.logic_click_listener_modifier_helper));
 
         VariableModifierValidator modifiersValidator = new VariableModifierValidator(getContext(), binding.modifierLayout);
         binding.modifier.addTextChangedListener(modifiersValidator);
@@ -107,7 +108,11 @@ public class LogicClickListener implements View.OnClickListener {
         ZB validator = new ZB(getContext(), binding.nameLayout, uq.b, uq.a(), projectDataManager.a(projectFile));
 
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_add), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_add, null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
+        AlertDialog alertDialog = dialog.create();
+        alertDialog.show();
+        alertDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String variableModifier = Helper.getText(binding.modifier).trim();
             String variableType = Helper.getText(binding.type).trim();
             String variableName = Helper.getText(binding.name).trim();
@@ -128,7 +133,7 @@ public class LogicClickListener implements View.OnClickListener {
             } else {
                 binding.typeLayout.requestFocus();
                 if (variableType.isEmpty()) {
-                    binding.typeLayout.setError("Type can't be empty");
+                    binding.typeLayout.setError(Helper.getResString(R.string.logic_click_listener_type_cant_be_empty));
                     binding.typeLayout.setErrorEnabled(true);
                 }
                 return;
@@ -140,7 +145,7 @@ public class LogicClickListener implements View.OnClickListener {
             } else {
                 binding.nameLayout.requestFocus();
                 if (variableName.isEmpty()) {
-                    binding.nameLayout.setError("Name can't be empty");
+                    binding.nameLayout.setError(Helper.getResString(R.string.logic_click_listener_name_cant_be_empty));
                     binding.nameLayout.setErrorEnabled(true);
                 }
                 return;
@@ -152,10 +157,8 @@ public class LogicClickListener implements View.OnClickListener {
                 variable += " = " + variableInitializer;
             }
             logicEditor.b(6, variable.trim());
-            v.dismiss();
+            alertDialog.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.show();
 
         // dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         binding.modifierLayout.requestFocus();
@@ -163,7 +166,7 @@ public class LogicClickListener implements View.OnClickListener {
 
     private void removeVariable() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        dialog.setTitle(Helper.getResString(R.string.logic_editor_title_remove_variable));
+        dialog.setTitle(R.string.logic_editor_title_remove_variable);
 
         int horizontalPadding = SketchwareUtil.dpToPx(20f);
         RecyclerView recyclerView = new RecyclerView(logicEditor);
@@ -177,10 +180,10 @@ public class LogicClickListener implements View.OnClickListener {
 
         List<Pair<List<Integer>, String>> variableTypes = List.of(
                 new Pair<>(List.of(ExtraMenuBean.VARIABLE_TYPE_BOOLEAN), "Boolean (%d)"),
-                new Pair<>(List.of(ExtraMenuBean.VARIABLE_TYPE_NUMBER), "Number (%d)"),
+                new Pair<>(List.of(ExtraMenuBean.VARIABLE_TYPE_NUMBER), Helper.getResString(R.string.logic_click_listener_number_count)),
                 new Pair<>(List.of(ExtraMenuBean.VARIABLE_TYPE_STRING), "String (%d)"),
                 new Pair<>(List.of(ExtraMenuBean.VARIABLE_TYPE_MAP), "Map (%d)"),
-                new Pair<>(List.of(5, 6), "Custom Variable (%d)")
+                new Pair<>(List.of(5, 6), Helper.getResString(R.string.logic_click_listener_custom_variable_count))
         );
 
         for (Pair<List<Integer>, String> variableType : variableTypes) {
@@ -206,7 +209,7 @@ public class LogicClickListener implements View.OnClickListener {
         }
 
         dialog.setView(recyclerView);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_remove), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_remove, (v, which) -> {
             for (Item item : data) {
                 if (item.type == Item.TYPE_ITEM && item.isChecked) {
                     logicEditor.m(item.text);
@@ -214,20 +217,24 @@ public class LogicClickListener implements View.OnClickListener {
             }
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
     private void addCustomList() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        dialog.setTitle("Add a new custom List");
+        dialog.setTitle(R.string.title_add_a_new_custom_list);
 
         AddCustomListBinding listBinding = AddCustomListBinding.inflate(logicEditor.getLayoutInflater());
 
         ZB validator = new ZB(getContext(), listBinding.nameLayout, uq.b, uq.a(), projectDataManager.a(projectFile));
 
         dialog.setView(listBinding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_add), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_add, null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
+        AlertDialog alertDialog = dialog.create();
+        alertDialog.show();
+        alertDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String variableType = Helper.getText(listBinding.type);
             String variableName = Helper.getText(listBinding.name);
 
@@ -239,29 +246,27 @@ public class LogicClickListener implements View.OnClickListener {
                 listBinding.typeLayout.setErrorEnabled(false);
             } else {
                 if (validName) listBinding.typeLayout.requestFocus();
-                listBinding.typeLayout.setError("Type can't be empty");
+                listBinding.typeLayout.setError(Helper.getResString(R.string.logic_click_listener_type_cant_be_empty));
                 listBinding.typeLayout.setErrorEnabled(true);
             }
 
             CharSequence nameError = listBinding.nameLayout.getError();
-            if (nameError == null || "Name can't be empty".contentEquals(nameError)) {
+            if (nameError == null || Helper.getResString(R.string.logic_click_listener_name_cant_be_empty).contentEquals(nameError)) {
                 if (validName) {
                     listBinding.nameLayout.setError(null);
                     listBinding.nameLayout.setErrorEnabled(false);
                 } else {
                     listBinding.nameLayout.requestFocus();
-                    listBinding.nameLayout.setError("Name can't be empty");
+                    listBinding.nameLayout.setError(Helper.getResString(R.string.logic_click_listener_name_cant_be_empty));
                     listBinding.nameLayout.setErrorEnabled(true);
                 }
             }
 
             if (validType && validName && validator.b()) {
                 logicEditor.a(4, variableType + " " + variableName + " = new ArrayList<>()");
-                v.dismiss();
+                alertDialog.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.show();
 
         // dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         listBinding.typeLayout.requestFocus();
@@ -269,7 +274,7 @@ public class LogicClickListener implements View.OnClickListener {
 
     private void removeList() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        dialog.setTitle(Helper.getResString(R.string.logic_editor_title_remove_list));
+        dialog.setTitle(R.string.logic_editor_title_remove_list);
 
         int horizontalPadding = SketchwareUtil.dpToPx(20f);
         RecyclerView recyclerView = new RecyclerView(logicEditor);
@@ -285,7 +290,7 @@ public class LogicClickListener implements View.OnClickListener {
                 new Pair<>(ExtraMenuBean.LIST_TYPE_NUMBER, "List Integer (%d)"),
                 new Pair<>(ExtraMenuBean.LIST_TYPE_STRING, "List String (%d)"),
                 new Pair<>(ExtraMenuBean.LIST_TYPE_MAP, "List Map (%d)"),
-                new Pair<>(4, "List Custom (%d)")
+                new Pair<>(4, Helper.getResString(R.string.logic_click_listener_list_custom_count))
         );
 
         for (Pair<Integer, String> listType : listTypes) {
@@ -299,7 +304,7 @@ public class LogicClickListener implements View.OnClickListener {
         }
 
         dialog.setView(recyclerView);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_remove), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_remove, (v, which) -> {
             for (Item item : data) {
                 if (item.type == Item.TYPE_ITEM && item.isChecked) {
                     logicEditor.l(item.text);
@@ -307,7 +312,7 @@ public class LogicClickListener implements View.OnClickListener {
             }
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 

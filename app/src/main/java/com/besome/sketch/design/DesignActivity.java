@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.Pair;
 import android.view.Menu;
@@ -26,6 +27,8 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -55,6 +58,7 @@ import com.besome.sketch.editor.manage.image.ManageImageActivity;
 import com.besome.sketch.editor.manage.library.ManageLibraryActivity;
 import com.besome.sketch.editor.manage.sound.ManageSoundActivity;
 import com.besome.sketch.editor.manage.view.ManageViewActivity;
+import com.besome.sketch.help.StorageConstants;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.besome.sketch.lib.ui.CustomViewPager;
 import com.besome.sketch.tools.CompileLogActivity;
@@ -62,7 +66,6 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
-import com.google.android.material.tabs.TabLayout;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import pro.sketchware.utility.AnalyticsHelper;
 import com.topjohnwu.superuser.Shell;
@@ -76,7 +79,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import a.a.a.DB;
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.Ox;
 import a.a.a.ProjectBuilder;
 import a.a.a.ViewEditorFragment;
@@ -88,22 +91,22 @@ import a.a.a.eC;
 import a.a.a.jC;
 import a.a.a.kC;
 import a.a.a.lC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.rs;
 import a.a.a.wq;
-import a.a.a.yB;
+import a.a.a.MapUtils;
 import a.a.a.yq;
 import a.a.a.zy;
 import dev.chrisbanes.insetter.Insetter;
 import mod.agus.jcoderz.editor.manage.permission.ManagePermissionActivity;
 import mod.agus.jcoderz.editor.manage.resource.ManageResourceActivity;
+import mod.bobur.FloatingProgressWindow;
 import mod.hey.studios.activity.managers.assets.ManageAssetsActivity;
 import mod.hey.studios.activity.managers.java.ManageJavaActivity;
 import mod.hey.studios.compiler.kotlin.KotlinCompilerBridge;
 import mod.hey.studios.project.custom_blocks.CustomBlocksDialog;
-import mod.hey.studios.project.proguard.ManageProguardActivity;
+import pro.sketchware.activities.settings.CodeShrinkingActivity;
 import mod.hey.studios.project.proguard.ProguardHandler;
-import mod.hey.studios.project.stringfog.ManageStringFogFragment;
 import mod.hey.studios.project.stringfog.StringfogHandler;
 import mod.hey.studios.util.Helper;
 import mod.hey.studios.util.SystemLogPrinter;
@@ -116,6 +119,10 @@ import mod.jbk.diagnostic.MissingFileException;
 import mod.jbk.util.LogUtil;
 import mod.khaled.logcat.LogReaderActivity;
 import pro.sketchware.R;
+import pro.sketchware.activities.debug.RemoteDebugActivity;
+import pro.sketchware.core.debug.RemoteDebugManager;
+import pro.sketchware.core.debug.RemoteDebugSettings;
+import pro.sketchware.core.debug.RemoteDeviceTarget;
 import pro.sketchware.activities.appcompat.ManageAppCompatActivity;
 import pro.sketchware.activities.editor.command.ManageXMLCommandActivity;
 import pro.sketchware.activities.editor.view.CodeViewerActivity;
@@ -151,6 +158,8 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     private TextView fileName;
     private String currentJavaFileName;
     private ViewEditorFragment viewTabAdapter;
+    private FloatingProgressWindow fProgress;
+    private boolean buildCancelReceiverRegistered;
     private final ActivityResultLauncher<Intent> openCollectionManager = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
         if (result.getResultCode() == RESULT_OK) {
             if (viewTabAdapter != null) {
@@ -218,7 +227,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     private void saveVersionCodeInformationToProject() {
         HashMap<String, Object> projectMetadata = lC.b(sc_id);
         if (projectMetadata != null) {
-            projectMetadata.put("sketchware_ver", GB.d(getApplicationContext()));
+            projectMetadata.put("sketchware_ver", DeviceUtils.d(getApplicationContext()));
             lC.b(sc_id, projectMetadata);
         }
     }
@@ -320,11 +329,14 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      *
      * @param error The error, to be later displayed as text in {@link CompileLogActivity}
      */
-    private void indicateCompileErrorOccurred(String error) {
+    private void saveCompileLog(String error) {
         new CompileErrorSaver(sc_id).writeLogsToFile(error);
-        Snackbar snackbar = Snackbar.make(coordinatorLayout, "Show compile log", Snackbar.LENGTH_INDEFINITE);
+    }
+
+    private void showCompileErrorSnackbar() {
+        Snackbar snackbar = Snackbar.make(coordinatorLayout, R.string.design_show_compile_log, Snackbar.LENGTH_INDEFINITE);
         snackbar.setAction(Helper.getResString(R.string.common_word_show), v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 snackbar.dismiss();
                 Intent intent = new Intent(getApplicationContext(), CompileLogActivity.class);
                 intent.putExtra("sc_id", sc_id);
@@ -354,6 +366,25 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      * Opens the debug APK to install.
      */
     private void installBuiltApk() {
+        RemoteDebugSettings settings = new RemoteDebugSettings(this);
+        if (settings.isRemote(sc_id)) {
+            try {
+                installBuiltApk(settings.getTarget());
+            } catch (IllegalArgumentException missingDevice) {
+                SketchwareUtil.toast(getString(R.string.remote_debug_configure));
+                toRemoteDebug();
+            }
+        } else installBuiltApk(null);
+    }
+
+    private void installBuiltApk(RemoteDeviceTarget runTarget) {
+        if (runTarget != null) {
+            if (!RemoteDebugManager.get(this).deploy(runTarget, new File(q.finalToInstallApkPath), q.packageName)) {
+                SketchwareUtil.toast(getString(R.string.remote_debug_busy));
+            }
+            toRemoteDebug();
+            return;
+        }
         if (!ConfigActivity.isSettingEnabled(ConfigActivity.SETTING_ROOT_AUTO_INSTALL_PROJECTS)) {
             requestPackageInstallerInstall();
         } else {
@@ -366,23 +397,29 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
                     Shell.cmd("cat " + apkUri + " | pm install -S " + length).to(stdout, stderr).submit(result -> {
                         if (result.isSuccess()) {
-                            SketchwareUtil.toast("Package installed successfully!");
+                            SketchwareUtil.toast(Helper.getResString(R.string.design_package_installed));
                             if (ConfigActivity.isSettingEnabled(ConfigActivity.SETTING_ROOT_AUTO_OPEN_AFTER_INSTALLING)) {
                                 Intent launcher = getPackageManager().getLaunchIntentForPackage(q.packageName);
                                 if (launcher != null) {
                                     startActivity(launcher);
                                 } else {
-                                    SketchwareUtil.toastError("Couldn't launch project, either not installed or not with launcher activity.");
+                                    SketchwareUtil.toastError(Helper.getResString(R.string.design_couldnt_launch_project));
                                 }
                             }
                         } else {
                             String sharedErrorMessage = "Failed to install package, result code: " + result.getCode() + ". ";
-                            SketchwareUtil.toastError(sharedErrorMessage + "Logs are available in /Internal storage/.sketchware/debug.txt", Toast.LENGTH_LONG);
+                            String toastMessage = Helper.getResString(R.string.design_install_failed_result_code, result.getCode());
+                            if (new ProguardHandler(sc_id).isDebugModeEnabled()) {
+                                String debugLogsHint = "Logs: /Internal storage/.sketchware/debug.txt";
+                                sharedErrorMessage += debugLogsHint;
+                                toastMessage += " " + debugLogsHint;
+                            }
+                            SketchwareUtil.toastError(toastMessage, Toast.LENGTH_LONG);
                             LogUtil.e("DesignActivity", sharedErrorMessage + "stdout: " + stdout + ", stderr: " + stderr);
                         }
                     });
                 } else {
-                    SketchwareUtil.toastError("No root access granted. Continuing using default package install prompt.");
+                    SketchwareUtil.toastError(Helper.getResString(R.string.design_no_root_access));
                     requestPackageInstallerInstall();
                 }
             });
@@ -399,35 +436,16 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
         startActivity(intent);
 
-        Snackbar.make(coordinatorLayout, "App install prompt launched", Snackbar.LENGTH_INDEFINITE)
-                .setAction("Open App", v -> {
+        Snackbar.make(coordinatorLayout, R.string.design_install_prompt_launched, Snackbar.LENGTH_INDEFINITE)
+                .setAction(R.string.design_open_app, v -> {
                     Intent launchIntent = getPackageManager().getLaunchIntentForPackage(q.packageName);
                     if (launchIntent != null) {
                         startActivity(launchIntent);
                     } else {
-                        SketchwareUtil.toast("App not installed yet or launch activity not found.");
+                        SketchwareUtil.toast(Helper.getResString(R.string.design_app_not_installed_or_no_launcher));
                     }
                 })
                 .show();
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (drawer.isDrawerOpen(GravityCompat.END)) {
-            drawer.closeDrawer(GravityCompat.END);
-        } else if (viewTabAdapter.isPropertyViewVisible()) {
-            hideViewPropertyView();
-        } else {
-            if (currentTabNumber > 0) {
-                currentTabNumber--;
-                viewPager.setCurrentItem(currentTabNumber);
-            } else if (t.c("P12I2")) {
-                k();
-                saveChangesAndCloseProject();
-            } else {
-                showSaveBeforeQuittingDialog();
-            }
-        }
     }
 
     public void hideViewPropertyView() {
@@ -454,6 +472,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         setContentView(binding.getRoot());
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         if (savedInstanceState == null) {
@@ -468,7 +487,28 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         Toolbar toolbar = binding.toolbar;
         toolbar.setSubtitle(sc_id);
         setSupportActionBar(toolbar);
-        toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (drawer.isDrawerOpen(GravityCompat.END)) {
+                    drawer.closeDrawer(GravityCompat.END);
+                } else if (viewTabAdapter.isPropertyViewVisible()) {
+                    hideViewPropertyView();
+                } else {
+                    if (currentTabNumber > 0) {
+                        currentTabNumber--;
+                        viewPager.setCurrentItem(currentTabNumber);
+                    } else if (t.c("P12I2")) {
+                        k();
+                        saveChangesAndCloseProject();
+                    } else {
+                        showSaveBeforeQuittingDialog();
+                    }
+                }
+            }
+        });
 
         drawer = binding.drawerLayout;
         drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
@@ -487,7 +527,22 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 return;
             }
 
-            BuildTask buildTask = new BuildTask(this);
+            RemoteDeviceTarget runTarget = null;
+            RemoteDebugSettings settings = new RemoteDebugSettings(this);
+            if (settings.isRemote(sc_id)) {
+                if (RemoteDebugManager.get(this).isBusy()) {
+                    SketchwareUtil.toast(getString(R.string.remote_debug_busy));
+                    return;
+                }
+                try {
+                    runTarget = settings.getTarget();
+                } catch (IllegalArgumentException missingDevice) {
+                    SketchwareUtil.toast(getString(R.string.remote_debug_configure));
+                    toRemoteDebug();
+                    return;
+                }
+            }
+            BuildTask buildTask = new BuildTask(this, runTarget);
             currentBuildTask = buildTask;
             buildTask.execute();
         });
@@ -497,39 +552,43 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
         bottomPopupMenu = new PopupMenu(this, btnOptions);
         bottomMenu = bottomPopupMenu.getMenu();
-        bottomMenu.add(Menu.NONE, 1, Menu.NONE, "Build Settings").setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 9, Menu.NONE, getString(R.string.remote_debug_title)).setOnMenuItemClickListener(item -> {
+            toRemoteDebug();
+            return true;
+        });
+        bottomMenu.add(Menu.NONE, 1, Menu.NONE, R.string.common_word_build_settings).setOnMenuItemClickListener(item -> {
             BuildSettingsBottomSheet sheet = BuildSettingsBottomSheet.newInstance(sc_id);
             sheet.show(getSupportFragmentManager(), BuildSettingsBottomSheet.TAG);
             return true;
         });
-        bottomMenu.add(Menu.NONE, 2, Menu.NONE, "Clean temporary files").setVisible(false).setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 2, Menu.NONE, R.string.design_clean_temp_files).setVisible(false).setOnMenuItemClickListener(item -> {
             new Thread(() -> {
                 FileUtil.deleteFile(q.projectMyscPath);
                 updateBottomMenu();
-                runOnUiThread(() -> SketchwareUtil.toast("Done cleaning temporary files!"));
+                runOnUiThread(() -> SketchwareUtil.toast(Helper.getResString(R.string.design_done_cleaning_temp_files)));
             }).start();
             return true;
         });
-        bottomMenu.add(Menu.NONE, 3, Menu.NONE, "Show last compile error").setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 3, Menu.NONE, R.string.design_show_last_compile_error).setOnMenuItemClickListener(item -> {
             new CompileErrorSaver(sc_id).showLastErrors(this);
             return true;
         });
-        bottomMenu.add(Menu.NONE, 5, Menu.NONE, "Show source code").setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 5, Menu.NONE, R.string.design_show_source_code).setOnMenuItemClickListener(item -> {
             showCurrentActivitySrcCode();
             return true;
         });
-        bottomMenu.add(Menu.NONE, 4, Menu.NONE, "Install last built APK").setVisible(false).setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 4, Menu.NONE, R.string.design_install_last_built_apk).setVisible(false).setOnMenuItemClickListener(item -> {
             if (FileUtil.isExistFile(q.finalToInstallApkPath)) {
                 installBuiltApk();
-            } else SketchwareUtil.toast("APK doesn't exist anymore");
+            } else SketchwareUtil.toast(Helper.getResString(R.string.design_apk_doesnt_exist));
             return true;
         });
-        bottomMenu.add(Menu.NONE, 6, Menu.NONE, "Show Apk signatures").setVisible(false).setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 6, Menu.NONE, R.string.design_show_apk_signatures).setVisible(false).setOnMenuItemClickListener(item -> {
             ApkSignatures apkSignatures = new ApkSignatures(this, q.finalToInstallApkPath);
             apkSignatures.showSignaturesDialog();
             return true;
         });
-        bottomMenu.add(Menu.NONE, 7, Menu.NONE, "Direct XML editor").setOnMenuItemClickListener(item -> {
+        bottomMenu.add(Menu.NONE, 7, Menu.NONE, R.string.design_direct_xml_editor).setOnMenuItemClickListener(item -> {
             toViewCodeEditor();
             return true;
         });
@@ -585,6 +644,9 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 }
                 refresh();
                 currentTabNumber = position;
+                if (position != 1 && eventTabAdapter != null) {
+                    eventTabAdapter.hideSearchKeyboard();
+                }
                 invalidateOptionsMenu();
             }
         });
@@ -597,7 +659,9 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         } else {
             registerReceiver(buildCancelReceiver, filter);
         }
+        buildCancelReceiverRegistered = true;
 
+        fProgress = new FloatingProgressWindow();
     }
 
     private boolean isDebugApkExists() {
@@ -621,7 +685,29 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     @Override
     public void onDestroy() {
         super.onDestroy();
-        unregisterReceiver(buildCancelReceiver);
+        if (buildCancelReceiverRegistered) {
+            unregisterReceiver(buildCancelReceiver);
+            buildCancelReceiverRegistered = false;
+        }
+        if (fProgress != null) {
+            fProgress.exit();
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        maybeShowFloatingBuildProgress();
+    }
+
+    private void maybeShowFloatingBuildProgress() {
+        if (currentBuildTask != null
+                && !currentBuildTask.canceled
+                && !currentBuildTask.isBuildFinished
+                && ConfigActivity.isSettingEnabled(ConfigActivity.SETTING_BACKGROUND_BUILDING)
+                && Settings.canDrawOverlays(getApplicationContext())) {
+            fProgress.start(getApplicationContext());
+        }
     }
 
     @Override
@@ -632,6 +718,22 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
             searchItem.setVisible(currentTabNumber == 1);
         }
         return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem searchItem = menu.findItem(R.id.design_option_menu_search);
+        if (searchItem != null) {
+            searchItem.setVisible(currentTabNumber == 1);
+            updateSearchMenuItem(searchItem);
+        }
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    private void updateSearchMenuItem(MenuItem item) {
+        boolean expanded = eventTabAdapter != null && eventTabAdapter.isSearchBarVisible();
+        item.setIcon(expanded ? R.drawable.ic_mtrl_close : R.drawable.ic_mtrl_search);
+        item.setTitle(expanded ? R.string.common_word_close : R.string.logic_search_events);
     }
 
     @Override
@@ -646,6 +748,8 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         } else if (itemId == R.id.design_option_menu_search) {
             if (eventTabAdapter != null) {
                 eventTabAdapter.toggleSearchBar();
+                updateSearchMenuItem(item);
+                invalidateOptionsMenu();
             }
             return true;
         }
@@ -659,7 +763,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         k();
 
         HashMap<String, Object> projectInfo = lC.b(sc_id);
-        getSupportActionBar().setTitle(yB.c(projectInfo, "my_ws_name"));
+        getSupportActionBar().setTitle(MapUtils.c(projectInfo, "my_ws_name"));
         q = new yq(getApplicationContext(), wq.d(sc_id), projectInfo);
 
         try {
@@ -678,11 +782,16 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
-        long freeMegabytes = GB.c();
+        long freeMegabytes = DeviceUtils.c();
         if (freeMegabytes < 100L && freeMegabytes > 0L) {
             warnAboutInsufficientStorageSpace();
+        }
+
+        if (fProgress != null) {
+            fProgress.stop();
         }
     }
 
@@ -692,6 +801,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         super.onSaveInstanceState(outState);
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         if (!B) {
@@ -716,11 +826,11 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      */
     private void showSaveBeforeQuittingDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.design_quit_title_exit_projet));
+        dialog.setTitle(R.string.design_quit_title_exit_projet);
         dialog.setIcon(R.drawable.ic_mtrl_exit);
-        dialog.setMessage(Helper.getResString(R.string.design_quit_message_confirm_save));
-        dialog.setPositiveButton(Helper.getResString(R.string.design_quit_button_save_and_exit), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setMessage(R.string.design_quit_message_confirm_save);
+        dialog.setPositiveButton(R.string.design_quit_button_save_and_exit, (v, which) -> {
+            if (!UiUtils.a()) {
                 v.dismiss();
                 try {
                     saveChangesAndCloseProject();
@@ -730,8 +840,8 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 }
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_exit), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setNegativeButton(R.string.common_word_exit, (v, which) -> {
+            if (!UiUtils.a()) {
                 v.dismiss();
                 try {
                     k();
@@ -743,7 +853,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 }
             }
         });
-        dialog.setNeutralButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNeutralButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 
@@ -752,10 +862,10 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      */
     private void warnAboutInsufficientStorageSpace() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.common_word_warning));
+        dialog.setTitle(R.string.common_word_warning);
         dialog.setIcon(R.drawable.break_warning_96_red);
-        dialog.setMessage(Helper.getResString(R.string.common_message_insufficient_storage_space));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), null);
+        dialog.setMessage(R.string.common_message_insufficient_storage_space);
+        dialog.setPositiveButton(R.string.common_word_ok, null);
         dialog.show();
     }
 
@@ -763,10 +873,10 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         B = true;
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.ic_mtrl_history);
-        dialog.setTitle(Helper.getResString(R.string.design_restore_data_title));
-        dialog.setMessage(Helper.getResString(R.string.design_restore_data_message_confirm));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_restore), (v, which) -> {
-            if (!mB.a()) {
+        dialog.setTitle(R.string.design_restore_data_title);
+        dialog.setMessage(R.string.design_restore_data_message_confirm);
+        dialog.setPositiveButton(R.string.common_word_restore, (v, which) -> {
+            if (!UiUtils.a()) {
                 boolean g = jC.c(sc_id).g();
                 boolean g2 = jC.b(sc_id).g();
                 boolean q = jC.d(sc_id).q();
@@ -803,7 +913,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 v.dismiss();
             }
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_no), (v, which) -> {
+        dialog.setNegativeButton(R.string.common_word_no, (v, which) -> {
             B = false;
             v.dismiss();
         });
@@ -821,7 +931,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 if (isFinishing()) return;
                 h();
                 if (code.isEmpty()) {
-                    SketchwareUtil.toast("Failed to generate source.");
+                    SketchwareUtil.toast(Helper.getResString(R.string.design_failed_to_generate_source));
                     return;
                 }
                 var scheme = filename.endsWith(".xml") ? CodeViewerActivity.SCHEME_XML : CodeViewerActivity.SCHEME_JAVA;
@@ -887,8 +997,17 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      */
     void toLogReader() {
         Intent intent = new Intent(getApplicationContext(), LogReaderActivity.class);
+        intent.putExtra(LogReaderActivity.EXTRA_REMOTE, new RemoteDebugSettings(this).isRemote(sc_id));
+        intent.putExtra("package_name", q.packageName);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra("sc_id", sc_id);
+        startActivity(intent);
+    }
+
+    private void toRemoteDebug() {
+        Intent intent = new Intent(this, RemoteDebugActivity.class);
+        intent.putExtra("sc_id", sc_id);
+        intent.putExtra("package_name", q.packageName);
         startActivity(intent);
     }
 
@@ -944,10 +1063,10 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     /**
-     * Opens {@link ManageProguardActivity}.
+     * Opens the unified code shrinking and obfuscation screen.
      */
-    void toProguardManager() {
-        launchActivity(ManageProguardActivity.class, null);
+    void toCodeShrinkingManager() {
+        launchActivity(CodeShrinkingActivity.class, null);
     }
 
     /**
@@ -962,17 +1081,6 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      */
     void toResourceEditor() {
         launchActivity(ResourcesEditorActivity.class, openResourcesManager);
-    }
-
-    /**
-     * Opens {@link ManageStringFogFragment}.
-     */
-    void toStringFogManager() {
-        var fragmentManager = getSupportFragmentManager();
-        if (fragmentManager.findFragmentByTag("stringFogFragment") == null) {
-            var bottomSheet = new ManageStringFogFragment();
-            bottomSheet.show(fragmentManager, "stringFogFragment");
-        }
     }
 
     /**
@@ -1053,6 +1161,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     private static class BuildTask extends BaseTask implements BuildProgressReceiver {
+        private final RemoteDeviceTarget runTarget;
         public static final String ACTION_CANCEL_BUILD = "com.besome.sketch.design.ACTION_CANCEL_BUILD";
         private static final String CHANNEL_ID = "build_notification_channel";
         private final ExecutorService executorService = Executors.newSingleThreadExecutor();
@@ -1066,15 +1175,19 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         public volatile boolean canceled;
         private volatile boolean isBuildFinished;
         private boolean isShowingNotification = false;
+        private FloatingProgressWindow fProgress;
+    private boolean buildCancelReceiverRegistered;
 
-        public BuildTask(DesignActivity activity) {
+        public BuildTask(DesignActivity activity, RemoteDeviceTarget runTarget) {
             super(activity);
+            this.runTarget = runTarget;
             notificationManager = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
             btnRun = activity.btnRun;
             btnOptions = activity.btnOptions;
             progressContainer = activity.binding.progressContainer;
             progressText = activity.binding.progressText;
             progressBar = activity.binding.progress;
+            fProgress = activity.fProgress;
         }
 
         public void execute() {
@@ -1098,19 +1211,20 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         private void doInBackground() {
             DesignActivity activity = getActivity();
             if (activity == null) return;
+            FileUtil.buildInFlight = true;
 
             try {
                 var q = activity.q;
                 var sc_id = DesignActivity.sc_id;
-                onProgress("Deleting temporary files...", 1);
+                onProgress(Helper.getResString(R.string.design_progress_deleting_temp_files), 1);
                 FileUtil.deleteFile(q.projectMyscPath);
 
                 q.c(activity.getApplicationContext());
                 q.a();
                 q.a(activity.getApplicationContext(), wq.e("600"));
-                if (yB.a(lC.b(sc_id), "custom_icon")) {
+                if (MapUtils.a(lC.b(sc_id), "custom_icon")) {
                     q.aa(wq.e() + File.separator + sc_id + File.separator + "mipmaps");
-                    if (yB.a(lC.b(sc_id), "isIconAdaptive", false)) {
+                    if (MapUtils.a(lC.b(sc_id), "isIconAdaptive", false)) {
                         q.createLauncherIconXml("""
                                 <?xml version="1.0" encoding="utf-8"?>
                                 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" >
@@ -1123,7 +1237,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     }
                 }
 
-                onProgress("Generating source code...", 2);
+                onProgress(Helper.getResString(R.string.design_progress_generating_source), 2);
                 kC kC = jC.d(sc_id);
                 kC.b(q.resDirectoryPath + File.separator + "drawable-xhdpi");
                 kC = jC.d(sc_id);
@@ -1147,19 +1261,19 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     return;
                 }
 
-                onProgress("Extracting built-in libraries...", 3);
+                onProgress(Helper.getResString(R.string.design_progress_extracting_builtin_libs), 3);
                 BuiltInLibraries.extractCompileAssets(this);
                 if (canceled) {
                     return;
                 }
 
-                onProgress("AAPT2 is running...", 8);
+                onProgress(Helper.getResString(R.string.design_progress_aapt2_running), 8);
                 builder.compileResources();
                 if (canceled) {
                     return;
                 }
 
-                onProgress("Generating view binding...", 11);
+                onProgress(Helper.getResString(R.string.design_progress_generating_view_binding), 11);
                 builder.generateViewBinding();
                 if (canceled) {
                     return;
@@ -1170,7 +1284,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     return;
                 }
 
-                onProgress("Java is compiling...", 13);
+                onProgress(Helper.getResString(R.string.design_progress_java_compiling), 13);
                 builder.compileJavaCode();
                 if (canceled) {
                     return;
@@ -1194,26 +1308,34 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     return;
                 }
 
-                onProgress("Merging DEX files...", 18);
+                onProgress(Helper.getResString(R.string.design_progress_merging_dex), 18);
                 builder.getDexFilesReady();
                 if (canceled) {
                     return;
                 }
 
-                onProgress("Building APK...", 19);
+                onProgress(Helper.getResString(R.string.design_progress_building_apk), 19);
                 builder.buildApk();
                 if (canceled) {
                     return;
                 }
 
-                onProgress("Signing APK...", 20);
+                onProgress(Helper.getResString(R.string.design_progress_signing_apk), 20);
                 builder.signDebugApk();
                 if (canceled) {
                     return;
                 }
 
                 activity.runOnUiThread(() -> AnalyticsHelper.logExportProject(activity, "debug_apk", activity.sc_id, true));
-                activity.installBuiltApk();
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) activity.installBuiltApk(runTarget);
+                });
+                DB storagePrefs = new DB(activity.getApplicationContext(), StorageConstants.NAME);
+                if (storagePrefs.c(StorageConstants.AUTO_DELETE_ENABLED)
+                        && storagePrefs.d(StorageConstants.AUTO_DELETE_AFTER_DAYS) == StorageConstants.BUILD_SUCCESS) {
+                    FileUtil.cleanMyScKeepApk(sc_id, activity.q.finalToInstallApkPath);
+                    FileUtil.deleteAllCacheFiles(activity.getCacheDir());
+                }
                 isBuildFinished = true;
             } catch (MissingFileException e) {
                 activity.runOnUiThread(() -> AnalyticsHelper.logExportProject(activity, "debug_apk", activity.sc_id, false));
@@ -1223,34 +1345,32 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
                     MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
                     if (isMissingDirectory) {
-                        dialog.setTitle("Missing directory detected");
-                        dialog.setMessage("A directory important for building is missing. " +
-                                "Sketchware Pro can try creating " + e.getMissingFile().getAbsolutePath() +
-                                " if you'd like to.");
-                        dialog.setNeutralButton("Create", (v, which) -> {
+                        dialog.setTitle(R.string.title_missing_directory_detected);
+                        dialog.setMessage(Helper.getResString(R.string.design_missing_directory_message, e.getMissingFile().getAbsolutePath()));
+                        dialog.setNeutralButton(R.string.common_word_create, (v, which) -> {
                             v.dismiss();
                             if (!e.getMissingFile().mkdirs()) {
-                                SketchwareUtil.toastError("Failed to create directory / directories!");
+                                SketchwareUtil.toastError(Helper.getResString(R.string.design_failed_to_create_directories));
                             }
                         });
                     } else {
-                        dialog.setTitle("Missing file detected");
-                        dialog.setMessage("A file needed for building is missing. " +
-                                "Put the correct file back to " + e.getMissingFile().getAbsolutePath() +
-                                " and try building again.");
+                        dialog.setTitle(R.string.title_missing_file_detected);
+                        dialog.setMessage(Helper.getResString(R.string.design_missing_file_message, e.getMissingFile().getAbsolutePath()));
                     }
-                    dialog.setPositiveButton("Dismiss", null);
-                    dialog.show();
+                    dialog.setPositiveButton(R.string.common_word_dismiss, null);
+                    if (!activity.isFinishing() && !activity.isDestroyed()) dialog.show();
                 });
             } catch (zy zy) {
                 activity.runOnUiThread(() -> AnalyticsHelper.logExportProject(activity, "debug_apk", activity.sc_id, false));
                 isBuildFinished = true;
-                activity.indicateCompileErrorOccurred(zy.getMessage());
+                activity.saveCompileLog(zy.getMessage());
+                activity.runOnUiThread(activity::showCompileErrorSnackbar);
             } catch (Throwable tr) {
                 activity.runOnUiThread(() -> AnalyticsHelper.logExportProject(activity, "debug_apk", activity.sc_id, false));
                 isBuildFinished = true;
                 LogUtil.e("DesignActivity$BuildTask", "Failed to build project", tr);
-                activity.indicateCompileErrorOccurred(Log.getStackTraceString(tr));
+                activity.saveCompileLog(Log.getStackTraceString(tr));
+                activity.runOnUiThread(activity::showCompileErrorSnackbar);
             } finally {
                 activity.runOnUiThread(this::onPostExecute);
             }
@@ -1273,12 +1393,15 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 progressBar.setProgress(progressInt, true);
                 Log.d("DesignActivity$BuildTask", step + " / " + totalSteps);
             });
+
+            fProgress.updateProgress(step);
         }
 
         private void onPostExecute() {
+            FileUtil.buildInFlight = false;
             DesignActivity activity = getActivity();
             if (activity == null) return;
-
+            fProgress.stop();
             activity.runOnUiThread(() -> {
                 if (!activity.isDestroyed()) {
                     if (isShowingNotification) {
@@ -1294,7 +1417,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
         public void cancelBuild() {
             canceled = true;
-            onProgress("Canceling build...", -1);
+            onProgress(Helper.getResString(R.string.design_progress_canceling_build), -1);
             if (isShowingNotification) {
                 notificationManager.cancel(notificationId);
                 isShowingNotification = false;
@@ -1306,6 +1429,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     btnRun.setEnabled(false);
                 });
             }
+            fProgress.stop();
         }
 
         private void maybeShowNotification() {
@@ -1317,11 +1441,11 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
                 NotificationCompat.Builder builder = new NotificationCompat.Builder(activity, CHANNEL_ID)
                         .setSmallIcon(R.drawable.ic_mtrl_code)
-                        .setContentTitle("Building project")
-                        .setContentText("Starting build...")
+                        .setContentTitle(Helper.getResString(R.string.design_building_project))
+                        .setContentText(Helper.getResString(R.string.design_starting_build))
                         .setOngoing(true)
                         .setProgress(0, 0, true)
-                        .addAction(R.drawable.ic_cancel_white_96dp, "Cancel build", getCancelPendingIntent());
+                        .addAction(R.drawable.ic_cancel_white_96dp, Helper.getResString(R.string.design_cancel_build), getCancelPendingIntent());
 
                 notificationManager.notify(notificationId, builder.build());
                 isShowingNotification = true;
@@ -1334,11 +1458,11 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(activity, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_mtrl_code)
-                    .setContentTitle("Building project")
+                    .setContentTitle(Helper.getResString(R.string.design_building_project))
                     .setContentText(progress)
                     .setOngoing(true)
                     .setProgress(0, 0, true)
-                    .addAction(R.drawable.ic_cancel_white_96dp, "Cancel Build", getCancelPendingIntent());
+                    .addAction(R.drawable.ic_cancel_white_96dp, Helper.getResString(R.string.design_cancel_build), getCancelPendingIntent());
 
             notificationManager.notify(notificationId, builder.build());
         }
@@ -1348,15 +1472,15 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
             if (activity == null) return null;
 
             Intent cancelIntent = new Intent(BuildTask.ACTION_CANCEL_BUILD);
-            return PendingIntent.getBroadcast(activity, 0, cancelIntent, PendingIntent.FLAG_UPDATE_CURRENT);
+            return PendingIntent.getBroadcast(activity, 0, cancelIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
 
         private void createNotificationChannelIfNeeded() {
             DesignActivity activity = getActivity();
             if (activity == null) return;
 
-            CharSequence name = "Build Notifications";
-            String description = "Notifications for build progress";
+            CharSequence name = Helper.getResString(R.string.design_build_notifications);
+            String description = Helper.getResString(R.string.design_build_notifications_description);
             int importance = NotificationManager.IMPORTANCE_LOW;
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, name, importance);
             channel.setDescription(description);
@@ -1370,7 +1494,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
             btnRun.setIcon(ContextCompat.getDrawable(context, isRunning ? R.drawable.ic_mtrl_stop : R.drawable.ic_mtrl_run));
             btnRun.setIconTint(ColorStateList.valueOf(ThemeUtils.getColor(context, isRunning ? R.attr.colorOnErrorContainer : R.attr.colorSurfaceContainerLowest)));
             btnRun.setTextColor(ColorStateList.valueOf(ThemeUtils.getColor(context, isRunning ? R.attr.colorOnErrorContainer : R.attr.colorSurfaceContainerLowest)));
-            btnRun.setText(isRunning ? "Stop" : "Run");
+            btnRun.setText(isRunning ? R.string.design_stop : R.string.common_word_run);
             btnOptions.setEnabled(!isRunning);
             progressContainer.setVisibility(isRunning ? View.VISIBLE : View.GONE);
         }
@@ -1453,14 +1577,13 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 jC.b(sc_id).m();
                 jC.a(sc_id).j();
                 jC.d(sc_id).x();
-                jC.c(sc_id).l();
+                activity.saveVersionCodeInformationToProject();
+                jC.d(sc_id).f();
+                jC.d(sc_id).g();
+                jC.d(sc_id).e();
                 activity.runOnUiThread(() -> {
                     bB.a(activity.getApplicationContext(), Helper.getResString(R.string.common_message_complete_save), bB.TOAST_NORMAL).show();
-                    activity.saveVersionCodeInformationToProject();
                     activity.h();
-                    jC.d(sc_id).f();
-                    jC.d(sc_id).g();
-                    jC.d(sc_id).e();
                 });
             }
         }
@@ -1488,9 +1611,9 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 jC.d(sc_id).x();
                 jC.c(sc_id).l();
                 jC.d(sc_id).h();
+                activity.saveVersionCodeInformationToProject();
                 activity.runOnUiThread(() -> {
                     bB.a(activity.getApplicationContext(), Helper.getResString(R.string.common_message_complete_save), bB.TOAST_NORMAL).show();
-                    activity.saveVersionCodeInformationToProject();
                     activity.h();
                     activity.finish();
                 });
@@ -1526,9 +1649,9 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         public ViewPagerAdapter(FragmentManager fragmentManager) {
             super(fragmentManager);
             labels = new String[]{
-                    Helper.getResString(R.string.design_tab_title_view),
-                    Helper.getResString(R.string.design_tab_title_event),
-                    Helper.getResString(R.string.design_tab_title_component)};
+                    Helper.getResString(R.string.common_word_view),
+                    Helper.getResString(R.string.property_group_event),
+                    Helper.getResString(R.string.common_word_component)};
         }
 
         @Override

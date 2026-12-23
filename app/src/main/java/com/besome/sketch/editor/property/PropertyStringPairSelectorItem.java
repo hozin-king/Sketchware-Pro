@@ -16,7 +16,7 @@ import android.widget.TextView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import a.a.a.Kw;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.sq;
 import a.a.a.wB;
 import mod.hey.studios.util.Helper;
@@ -76,7 +76,7 @@ public class PropertyStringPairSelectorItem extends RelativeLayout implements Vi
 
     @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             showDialog();
         }
     }
@@ -135,7 +135,7 @@ public class PropertyStringPairSelectorItem extends RelativeLayout implements Vi
             counter++;
         }
         dialog.setView(popupBinding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_select), (v, which) -> {
+        dialog.setPositiveButton(R.string.common_word_select, (v, which) -> {
             int childCount1 = radioGroupContent.getChildCount();
             int counter1 = 0;
             while (true) {
@@ -154,7 +154,7 @@ public class PropertyStringPairSelectorItem extends RelativeLayout implements Vi
             }
             v.dismiss();
         });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
 

@@ -2,6 +2,7 @@ package dev.aldi.sayuti.editor.manage;
 
 import static android.net.ConnectivityManager.NetworkCallback;
 
+import android.app.Activity;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import static dev.aldi.sayuti.editor.manage.LocalLibrariesUtil.createLibraryMap;
@@ -49,6 +50,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
 
     private final Gson gson = new Gson();
     private BuildSettings buildSettings;
+    private int minSdk = 21;
 
     private boolean notAssociatedWithProject;
     private String dependencyName;
@@ -90,6 +92,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         notAssociatedWithProject = getArguments().getBoolean("notAssociatedWithProject", false);
         buildSettings = (BuildSettings) getArguments().getSerializable("buildSettings");
         localLibFile = getArguments().getString("localLibFile");
+        minSdk = getArguments().getInt("minSdk", 21);
 
         binding.btnDownload.setOnClickListener(v -> initDownloadFlow());
 
@@ -102,16 +105,26 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
             @Override
             public void onAvailable(@NonNull Network network) {
                 super.onAvailable(network);
-                if (binding != null) {
-                    requireActivity().runOnUiThread(() -> binding.btnDownload.setEnabled(true));
+                Activity activity = getActivity();
+                if (isAdded() && activity != null && binding != null) {
+                    activity.runOnUiThread(() -> {
+                        if (isAdded() && binding != null) {
+                            binding.btnDownload.setEnabled(true);
+                        }
+                    });
                 }
             }
 
             @Override
             public void onLost(@NonNull Network network) {
                 super.onLost(network);
-                if (binding != null) {
-                    requireActivity().runOnUiThread(() -> binding.btnDownload.setEnabled(false));
+                Activity activity = getActivity();
+                if (isAdded() && activity != null && binding != null) {
+                    activity.runOnUiThread(() -> {
+                        if (isAdded() && binding != null) {
+                            binding.btnDownload.setEnabled(false);
+                        }
+                    });
                 }
             }
         };
@@ -133,14 +146,14 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
     private void initDownloadFlow() {
         dependencyName = Helper.getText(binding.dependencyInput);
         if (dependencyName.isEmpty()) {
-            binding.dependencyInputLayout.setError("Please enter a dependency");
+            binding.dependencyInputLayout.setError(Helper.getResString(R.string.library_downloader_enter_dependency));
             binding.dependencyInputLayout.setErrorEnabled(true);
             return;
         }
 
         var parts = dependencyName.split(":");
         if (parts.length != 3) {
-            binding.dependencyInputLayout.setError("Invalid dependency format");
+            binding.dependencyInputLayout.setError(Helper.getResString(R.string.library_downloader_invalid_dependency_format));
             binding.dependencyInputLayout.setErrorEnabled(true);
             return;
         }
@@ -153,16 +166,16 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
 
         String message;
         if (skipSubdependencies) {
-            message = "Are you sure you want to download " + dependencyName;
+            message = Helper.getResString(R.string.library_downloader_confirm_download_dependency, dependencyName);
         } else {
-            message = "Are you sure you want to download " + dependencyName + " and its sub-dependencies?";
+            message = Helper.getResString(R.string.library_downloader_confirm_download_dependency_with_subs, dependencyName);
         }
 
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Confirm Download")
+                .setTitle(R.string.common_word_confirm_download)
                 .setMessage(message)
-                .setPositiveButton("Download", (dialog, which) -> startDownloadProcess(group, artifact, version))
-                .setNegativeButton("Cancel", null)
+                .setPositiveButton(R.string.common_word_download, (dialog, which) -> startDownloadProcess(group, artifact, version))
+                .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
     }
 
@@ -176,18 +189,22 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         setDownloadState(true);
 
         var resolver = new DependencyResolver(group, artifact, version,
-                binding.cbSkipSubdependencies.isChecked(), buildSettings);
+                binding.cbSkipSubdependencies.isChecked(), buildSettings, minSdk);
         var handler = new Handler(Looper.getMainLooper());
 
         downloadExecutor.execute(() -> {
             BuiltInLibraries.maybeExtractAndroidJar((message, progress) ->
-                    handler.post(() -> binding.overallProgress.setIndeterminate(true)));
+                    handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
+                        binding.overallProgress.setIndeterminate(true);
+                    }));
             BuiltInLibraries.maybeExtractCoreLambdaStubsJar();
 
             resolver.resolveDependency(new DependencyResolver.DependencyResolverCallback() {
                 @Override
                 public void onResolving(@NonNull Artifact artifact, @NonNull Artifact dependency) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dependency);
                         item.setState(DependencyDownloadItem.DownloadState.RESOLVING);
                         dependencyAdapter.updateDependency(item);
@@ -196,20 +213,25 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
 
                 @Override
                 public void onResolutionComplete(@NonNull Artifact dep) {
-                    handler.post(() -> updateDependencyState(dep, DependencyDownloadItem.DownloadState.COMPLETED));
+                    handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
+                        updateDependencyState(dep, DependencyDownloadItem.DownloadState.COMPLETED);
+                    });
                 }
 
                 @Override
                 public void onArtifactNotFound(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         setDownloadState(false);
-                        SketchwareUtil.showAnErrorOccurredDialog(getActivity(), "Dependency '" + dep + "' not found");
+                        SketchwareUtil.showAnErrorOccurredDialog(getActivity(), Helper.getResString(R.string.library_downloader_dependency_not_found, dep));
                     });
                 }
 
                 @Override
                 public void onSkippingResolution(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
                         item.setState(DependencyDownloadItem.DownloadState.COMPLETED);
                         dependencyAdapter.updateDependency(item);
@@ -219,17 +241,29 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 @Override
                 public void onVersionNotFound(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
-                        item.setError("Version not available");
+                        item.setError(Helper.getResString(R.string.library_downloader_version_not_available));
                         dependencyAdapter.updateDependency(item);
+                    });
+                }
+
+                @Override
+                public void onResolutionError(@NonNull Exception error) {
+                    handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
+                        setDownloadState(false);
+                        SketchwareUtil.showAnErrorOccurredDialog(getActivity(),
+                                Helper.getResString(R.string.library_downloader_failed_to_resolve_dependency, dependencyName, Log.getStackTraceString(error)));
                     });
                 }
 
                 @Override
                 public void onDependenciesNotFound(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
-                        item.setError("Dependencies not found");
+                        item.setError(Helper.getResString(R.string.library_downloader_dependencies_not_found));
                         dependencyAdapter.updateDependency(item);
                     });
                 }
@@ -237,8 +271,9 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 @Override
                 public void onInvalidScope(@NonNull Artifact dep, @NonNull String scope) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
-                        item.setError("Invalid scope: " + scope);
+                        item.setError(Helper.getResString(R.string.library_downloader_invalid_scope, scope));
                         dependencyAdapter.updateDependency(item);
                     });
                 }
@@ -246,8 +281,9 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 @Override
                 public void invalidPackaging(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
-                        item.setError("Invalid packaging");
+                        item.setError(Helper.getResString(R.string.library_downloader_invalid_packaging));
                         dependencyAdapter.updateDependency(item);
                     });
                 }
@@ -255,6 +291,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 @Override
                 public void onDownloadStart(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         setDownloadState(true);
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
                         item.setState(DependencyDownloadItem.DownloadState.DOWNLOADING);
@@ -266,6 +303,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 @Override
                 public void onDownloadEnd(@NonNull Artifact dep) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         updateDependencyState(dep, DependencyDownloadItem.DownloadState.COMPLETED);
                         updateOverallProgress();
                     });
@@ -274,6 +312,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 @Override
                 public void onDownloadError(@NonNull Artifact dep, @NonNull Throwable e) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dep);
                         item.setError(e.getMessage());
                         dependencyAdapter.updateDependency(item);
@@ -285,30 +324,37 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
 
                 @Override
                 public void unzipping(@NonNull Artifact artifact) {
-                    handler.post(() -> updateDependencyState(artifact, DependencyDownloadItem.DownloadState.UNZIPPING));
+                    handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
+                        updateDependencyState(artifact, DependencyDownloadItem.DownloadState.UNZIPPING);
+                    });
                 }
 
                 @Override
                 public void dexing(@NonNull Artifact dep) {
-                    handler.post(() -> updateDependencyState(dep, DependencyDownloadItem.DownloadState.DEXING));
+                    handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
+                        updateDependencyState(dep, DependencyDownloadItem.DownloadState.DEXING);
+                    });
                 }
 
                 @Override
                 public void dexingFailed(@NonNull Artifact dependency, @NonNull Exception e) {
                     handler.post(() -> {
+                        if (!isAdded() || binding == null) return;
                         DependencyDownloadItem item = findOrCreateDependencyItem(dependency);
-                        item.setError("Dexing failed: " + e.getMessage());
+                        item.setError(Helper.getResString(R.string.library_downloader_dexing_failed, e.getMessage()));
                         dependencyAdapter.updateDependency(item);
                         setDownloadState(false);
                         SketchwareUtil.showAnErrorOccurredDialog(getActivity(),
-                                "Dexing dependency '" + dependency + "' failed: " + Log.getStackTraceString(e));
+                                Helper.getResString(R.string.library_downloader_dexing_dependency_failed, dependency, Log.getStackTraceString(e)));
                     });
                 }
 
                 @Override
                 public void onTaskCompleted(@NonNull List<String> dependencies) {
                     handler.post(() -> {
-                        SketchwareUtil.toast("Library downloaded successfully");
+                        SketchwareUtil.toast(Helper.getResString(R.string.library_downloader_library_downloaded));
                         if (!notAssociatedWithProject) {
                             var fileContent = FileUtil.readFile(localLibFile);
                             var enabledLibs = gson.fromJson(fileContent, Helper.TYPE_MAP_LIST);
@@ -317,7 +363,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                                     .toList());
                             FileUtil.writeFile(localLibFile, gson.toJson(enabledLibs));
                         }
-                        if (getActivity() == null) return;
+                        if (!isAdded() || getActivity() == null) return;
                         dismiss();
                         if (onLibraryDownloadedTask != null) onLibraryDownloadedTask.invoke();
                     });

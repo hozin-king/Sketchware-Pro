@@ -1,7 +1,5 @@
 package pro.sketchware.activities.editor.command;
 
-import pro.sketchware.R;
-
 import static pro.sketchware.utility.GsonUtils.getGson;
 import static pro.sketchware.utility.SketchwareUtil.getDip;
 
@@ -35,7 +33,7 @@ import java.util.concurrent.Executors;
 import a.a.a.Jx;
 import a.a.a.hC;
 import a.a.a.jC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.wq;
 import a.a.a.yq;
 import io.github.rosemoe.sora.widget.CodeEditor;
@@ -103,7 +101,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         UI.addSystemWindowInsetToPadding(binding.list, false, false, false, true);
         binding.toolbar.setNavigationOnClickListener(
                 v -> {
-                    if (!mB.a()) {
+                    if (!UiUtils.a()) {
                         onBackPressed();
                     }
                 });
@@ -123,42 +121,46 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         adapter.setOnItemClickListener(
                 item -> {
                     int position = item.second;
+                    if (position == -1)
+                        return;
+                    var command = adapter.getCurrentList().get(position);
                     PopupMenu popupMenu = new PopupMenu(this, item.first);
                     var menu = popupMenu.getMenu();
-                    menu.add(Menu.NONE, 0, Menu.NONE, "Edit");
-                    menu.add(Menu.NONE, 1, Menu.NONE, "Delete");
-                    if (position != 0) menu.add(Menu.NONE, 2, Menu.NONE, "Move up");
+                    menu.add(Menu.NONE, 0, Menu.NONE, R.string.common_word_edit);
+                    menu.add(Menu.NONE, 1, Menu.NONE, R.string.common_word_delete);
+                    if (position != 0) menu.add(Menu.NONE, 2, Menu.NONE, R.string.manage_xml_command_move_up);
                     if (position != adapter.getItemCount() - 1)
-                        menu.add(Menu.NONE, 3, Menu.NONE, "Move down");
+                        menu.add(Menu.NONE, 3, Menu.NONE, R.string.manage_xml_command_move_down);
 
                     popupMenu.setOnMenuItemClickListener(
                             itemMenu -> {
                                 if (itemMenu.getItemId() == 0) {
-                                    dialog(true, position);
+                                    int idx = commands.indexOf(command);
+                                    if (idx != -1) dialog(true, idx);
                                 } else if (itemMenu.getItemId() == 2) {
-                                    if (position > 0) {
-                                        Collections.swap(commands, position, position - 1);
+                                    int idx = commands.indexOf(command);
+                                    if (idx > 0) {
+                                        Collections.swap(commands, idx, idx - 1);
                                         save();
                                     }
                                 } else if (itemMenu.getItemId() == 3) {
-                                    if (position < adapter.getItemCount() - 1) {
-                                        Collections.swap(commands, position, position + 1);
+                                    int idx = commands.indexOf(command);
+                                    if (idx != -1 && idx < commands.size() - 1) {
+                                        Collections.swap(commands, idx, idx + 1);
                                         save();
                                     }
                                 } else {
                                     MaterialAlertDialogBuilder dialog =
                                             new MaterialAlertDialogBuilder(this);
                                     dialog.setTitle(R.string.common_word_delete);
-                                    dialog.setMessage("Are you sure you want to delete this item?");
+                                    dialog.setMessage(R.string.msg_are_you_sure_you_want);
                                     dialog.setPositiveButton(
                                             R.string.common_word_yes,
                                             (d, w) -> {
-                                                if (position != -1) {
-                                                    commands.remove(position);
-                                                    FileUtil.writeFile(
-                                                            commandPath,
-                                                            getGson().toJson(commands));
-                                                    adapter.notifyDataSetChanged();
+                                                int idx = commands.indexOf(command);
+                                                if (idx != -1) {
+                                                    commands.remove(idx);
+                                                    save();
                                                 }
                                             });
                                     dialog.setNegativeButton(R.string.common_word_no, null);
@@ -187,7 +189,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         switch (item.getItemId()) {
             case 0 -> {
                 new MaterialAlertDialogBuilder(this)
-                        .setTitle("Select an XML")
+                        .setTitle(R.string.manage_xml_command_select_an_xml)
                         .setAdapter(
                                 new ArrayAdapter<>(
                                         this, android.R.layout.simple_list_item_1, xmlFiles),
@@ -203,8 +205,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
 
     private void save() {
         FileUtil.writeFile(commandPath, getGson().toJson(commands));
-        adapter.submitList(null);
-        adapter.submitList(commands);
+        adapter.submitList(new ArrayList<>(commands));
     }
 
     private void dialog(boolean edit, int position) {
@@ -228,7 +229,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     }
                 });
         dialog.show();
-        binding.title.setText(!edit ? "Add new command" : "Edit command");
+        binding.title.setText(!edit ? R.string.manage_xml_command_add_new_command : R.string.manage_xml_command_edit_command);
 
         if (edit) {
             var command = commands.get(position);
@@ -260,11 +261,11 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     var reference = Helper.getText(binding.reference);
                     var command = Helper.getText(binding.command);
                     if (TextUtils.isEmpty(xmlName)) {
-                        SketchwareUtil.toastError("XML name is required");
+                        SketchwareUtil.toastError(Helper.getResString(R.string.manage_xml_command_xml_name_required));
                         return;
                     }
                     if (TextUtils.isEmpty(reference)) {
-                        SketchwareUtil.toastError("reference is required");
+                        SketchwareUtil.toastError(Helper.getResString(R.string.manage_xml_command_reference_required));
                         return;
                     }
                     HashMap<String, Object> map = new HashMap<>();
@@ -299,9 +300,9 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
 
     private void showConfirmationDialog() {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle("Confirmation");
+        dialog.setTitle(R.string.common_word_confirmation);
         dialog.setMessage(
-                "Would you like to enable the new XML Command? It will speed up XML generation and compilation, but this change cannot be undone. Don’t worry, your previous changes with the XML Command Block will transfered here so it will remain unaffected.");
+                R.string.manage_xml_command_enable_new_xml_command_message);
         dialog.setPositiveButton(
                 R.string.common_word_yes,
                 (d, w) -> {
@@ -332,11 +333,11 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                                     new MaterialAlertDialogBuilder(this)
                                             .setTitle(filename)
                                             .setCancelable(false)
-                                            .setPositiveButton("Dismiss", null);
+                                            .setPositiveButton(R.string.common_word_dismiss, null);
 
                             runOnUiThread(
                                     () -> {
-                                        if (isFinishing()) return;
+                                        if (isFinishing() || isDestroyed()) return;
                                         h();
 
                                         CodeEditor editor = new CodeEditor(this);
@@ -346,7 +347,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                                         editor.setText(
                                                 !source.isEmpty()
                                                         ? source
-                                                        : "Failed to generate source.");
+                                                        : Helper.getResString(R.string.manage_xml_command_failed_to_generate_source));
                                         editor.getComponent(Magnifier.class)
                                                 .setWithinEditorForcibly(true);
 
@@ -381,7 +382,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
             try {
                 commands =
                         getGson().fromJson(FileUtil.readFile(commandPath), Helper.TYPE_MAP_LIST);
-                adapter.submitList(commands);
+                adapter.submitList(new ArrayList<>(commands));
             } catch (Exception ignored) {
             }
         }
@@ -402,6 +403,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                                     fetchXMLCommand(this, sc_id);
                                     runOnUiThread(
                                             () -> {
+                                                if (isFinishing() || isDestroyed()) return;
                                                 h();
                                                 fetchCommand();
                                             });
