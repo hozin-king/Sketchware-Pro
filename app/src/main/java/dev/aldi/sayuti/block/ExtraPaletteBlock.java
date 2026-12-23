@@ -887,6 +887,7 @@ public class ExtraPaletteBlock {
             {
                 boolean signInButtonUsed = isWidgetUsed("SignInButton");
                 boolean youtubePlayerViewUsed = isWidgetUsed("YoutubePlayerView");
+            boolean media3PlayerUsed = isWidgetUsed("Media3Player") || isWidgetUsed("PlayerView") || extraBlocks.isCustomVarUsed("PlayerView");
                 boolean adMobUsed = "Y".equals(jC.c(sc_id).b().useYn);
                 boolean mapViewUsed = isWidgetUsed("MapView");
 
@@ -908,7 +909,45 @@ public class ExtraPaletteBlock {
                         logicEditor.a(" ", "bannerAdViewLoadAd");
                     }
 
-                    if (mapViewUsed) {
+                    if (media3PlayerUsed) {
+                logicEditor.a("Media3 Player", getTitleBgColor(6), getTitleTextColor(6));
+                logicEditor.a(" ", "m3pSetUrl");
+                logicEditor.a(" ", "m3pSetUrlWithHeaders");
+                logicEditor.a(" ", "m3pSetUserAgent");
+                logicEditor.a(" ", "m3pSetReferer");
+                logicEditor.a(" ", "m3pSetDrm");
+                logicEditor.a(" ", "m3pPlay");
+                logicEditor.a(" ", "m3pPause");
+                logicEditor.a(" ", "m3pStop");
+                logicEditor.a(" ", "m3pSeekTo");
+                logicEditor.a(" ", "m3pRelease");
+                logicEditor.a(" ", "m3pSetVolume");
+                logicEditor.a(" ", "m3pSetSpeed");
+                logicEditor.a("b", "m3pIsPlaying");
+                logicEditor.a("d", "m3pGetDuration");
+                logicEditor.a("d", "m3pGetPosition");
+                logicEditor.a("d", "m3pGetBuffered");
+                logicEditor.a("c", "m3pOnReady");
+                logicEditor.a("c", "m3pOnBuffering");
+                logicEditor.a("c", "m3pOnError");
+                logicEditor.a("c", "m3pOnCompleted");
+                logicEditor.a(" ", "m3pPlayChannel");
+                logicEditor.a("IPTV", getTitleBgColor(6), getTitleTextColor(6));
+                logicEditor.a(" ", "iptvLoadPlaylist");
+                logicEditor.a(" ", "iptvPlayChannel");
+                logicEditor.a(" ", "iptvSetAutoReconnect");
+                logicEditor.a(" ", "iptvSleepTimer");
+                logicEditor.a(" ", "iptvEnterPip");
+                logicEditor.a(" ", "iptvToggleFavorite");
+                logicEditor.a("b", "iptvIsFavorite");
+                logicEditor.a(" ", "iptvSaveLastWatched");
+                logicEditor.a("s", "iptvGetLastWatchedUrl");
+                logicEditor.a("s", "iptvGetLastWatchedName");
+                logicEditor.a(" ", "iptvSearchChannels");
+                logicEditor.a(" ", "iptvSelectAudioTrack");
+                logicEditor.a(" ", "iptvSelectSubtitleTrack");
+            }
+            if (mapViewUsed) {
                         logicEditor.a(" ", "mapViewSetMapType");
                         logicEditor.a(" ", "mapViewMoveCamera");
                         logicEditor.a(" ", "mapViewZoomTo");

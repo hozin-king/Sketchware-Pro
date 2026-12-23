@@ -104,7 +104,7 @@ public class StringfogHandler {
         if (isStringfogEnabled()) {
             if (isUsingDefaultKey()) {
                 progressReceiver.onProgress("Warning: StringFog uses the default encryption key (\"UTF-8\") - "
-                        + "anyone can decrypt your strings. Set a custom key in the StringFog manager.", 14);
+                        + "Set a custom key in Code Shrinking settings.", 14);
             } else if (!isKeyStrong()) {
                 progressReceiver.onProgress("Warning: StringFog encryption key is shorter than "
                         + MIN_RECOMMENDED_KEY_LENGTH + " characters - use a longer key for real protection.", 14);

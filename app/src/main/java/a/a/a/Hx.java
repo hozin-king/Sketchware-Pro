@@ -370,7 +370,8 @@ public class Hx {
                     case "FirebaseAuth":
                     case "Gyroscope":
                     case "FragmentAdapter":
-                    case "WebView":
+                    case "Media3Player":
+            case "WebView":
                     case "MapView":
                     case "InterstitialAd":
                     case "RequestNetwork":

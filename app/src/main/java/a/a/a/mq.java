@@ -543,6 +543,7 @@ public class mq {
                 importList.add("com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.YouTubePlayerFullScreenListener");
                 return importList;
 
+            case "Media3Player":
             case "Media3PlayerView":
                 importList.add("androidx.media3.ui.PlayerView");
                 importList.add("androidx.media3.common.C");

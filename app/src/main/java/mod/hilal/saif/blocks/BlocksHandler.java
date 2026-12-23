@@ -2302,7 +2302,7 @@ public class BlocksHandler {
         hashMap.put("type", "b");
         hashMap.put(
                 "code",
-                "((java.util.HashMap) %s.getTag()) != null && ((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")) != null && ((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")).isPlaying()");
+                "((java.util.HashMap) %1$s.getTag()) != null && ((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")) != null && ((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")).isPlaying()");
         hashMap.put("color", "#FF6D00");
         hashMap.put("palette", "-1");
         hashMap.put("spec", "%m.mediaplayerview is playing");
@@ -2313,7 +2313,7 @@ public class BlocksHandler {
         hashMap.put("type", "d");
         hashMap.put(
                 "code",
-                "((java.util.HashMap) %s.getTag()) == null ? 0 : (((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")) == null ? 0 : ((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")).getDuration())");
+                "((java.util.HashMap) %1$s.getTag()) == null ? 0 : (((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")) == null ? 0 : ((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")).getDuration())");
         hashMap.put("color", "#FF6D00");
         hashMap.put("palette", "-1");
         hashMap.put("spec", "%m.mediaplayerview get duration");
@@ -2324,7 +2324,7 @@ public class BlocksHandler {
         hashMap.put("type", "d");
         hashMap.put(
                 "code",
-                "((java.util.HashMap) %s.getTag()) == null ? 0 : (((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")) == null ? 0 : ((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")).getCurrentPosition())");
+                "((java.util.HashMap) %1$s.getTag()) == null ? 0 : (((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")) == null ? 0 : ((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")).getCurrentPosition())");
         hashMap.put("color", "#FF6D00");
         hashMap.put("palette", "-1");
         hashMap.put("spec", "%m.mediaplayerview get position");
@@ -2335,7 +2335,7 @@ public class BlocksHandler {
         hashMap.put("type", "d");
         hashMap.put(
                 "code",
-                "((java.util.HashMap) %s.getTag()) == null ? 0 : (((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")) == null ? 0 : ((ExoPlayer) ((java.util.HashMap) %s.getTag()).get(\"p\")).getBufferedPosition())");
+                "((java.util.HashMap) %1$s.getTag()) == null ? 0 : (((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")) == null ? 0 : ((ExoPlayer) ((java.util.HashMap) %1$s.getTag()).get(\"p\")).getBufferedPosition())");
         hashMap.put("color", "#FF6D00");
         hashMap.put("palette", "-1");
         hashMap.put("spec", "%m.mediaplayerview get buffered position");
@@ -2471,9 +2471,9 @@ public class BlocksHandler {
                         + "      String _ua = (String) _m3fst.get(\"ua\");\r\n"
                         + "      if (_ua != null) _dsf.setUserAgent(_ua);\r\n"
                         + "      MediaSource.Factory _msf;\r\n"
-                        + "      if (_url.contains(\".m3u8\")) _msf = new HlsMediaSource.Factory(_dsf);\r\n"
-                        + "      else if (_url.contains(\".mpd\")) _msf = new DashMediaSource.Factory(_dsf);\r\n"
-                        + "      else _msf = new ProgressiveMediaSource.Factory(_dsf);\r\n"
+                        + "      if (_url.contains(\".m3u8\")) { HlsMediaSource.Factory _hf = new HlsMediaSource.Factory(_dsf); if (_drm != null) _hf.setDrmSessionManagerProvider(unused -> _drm); _msf = _hf; }\r\n"
+                        + "      else if (_url.contains(\".mpd\")) { DashMediaSource.Factory _df = new DashMediaSource.Factory(_dsf); if (_drm != null) _df.setDrmSessionManagerProvider(unused -> _drm); _msf = _df; }\r\n"
+                        + "      else { ProgressiveMediaSource.Factory _pf = new ProgressiveMediaSource.Factory(_dsf); if (_drm != null) _pf.setDrmSessionManagerProvider(unused -> _drm); _msf = _pf; }\r\n"
                         + "      _m3fpl.setMediaSource(_msf.createMediaSource(_mi));\r\n"
                         + "      _m3fpl.prepare();\r\n"
                         + "      _m3fpl.play();\r\n"
@@ -2608,7 +2608,8 @@ public class BlocksHandler {
                         + "      String _cid = (String) _fst.get(\"ckid\");\r\n"
                         + "      String _ckv = (String) _fst.get(\"ck\");\r\n"
                         + "      if (_d != null) _mib.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(androidx.media3.common.C.WIDEVINE_UUID).setLicenseUri(_d).build());\r\n"
-                        + "      else if (_cid != null && _ckv != null) _mib.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(androidx.media3.common.C.CLEARKEY_UUID).setLicenseUri(\"https://example.com\").build());\r\n"
+                        + " androidx.media3.exoplayer.drm.DrmSessionManager _drm = null;\r\n"
+                        + " else if (_cid != null && _ckv != null && !_cid.isEmpty() && !_ckv.isEmpty()) { try { byte[] _kid = new byte[_cid.length() / 2]; for (int _i = 0; _i < _kid.length; _i++) _kid[_i] = (byte) Integer.parseInt(_cid.substring(_i * 2, _i * 2 + 2), 16); byte[] _key = new byte[_ckv.length() / 2]; for (int _i = 0; _i < _key.length; _i++) _key[_i] = (byte) Integer.parseInt(_ckv.substring(_i * 2, _i * 2 + 2), 16); int _b64 = android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING; String _ckJson = "{\"keys\":[{\"kty\":\"oct\",\"k\":\"" + android.util.Base64.encodeToString(_key, _b64) + "\",\"kid\":\"" + android.util.Base64.encodeToString(_kid, _b64) + "\"}],\"type\":\"temporary\"}"; _drm = new androidx.media3.exoplayer.drm.DefaultDrmSessionManager.Builder().setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, androidx.media3.exoplayer.drm.FrameworkMediaDrm.DEFAULT_PROVIDER).setMultiSession(false).build(new androidx.media3.exoplayer.drm.LocalMediaDrmCallback(_ckJson.getBytes(java.nio.charset.StandardCharsets.UTF_8))); _mib.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(C.CLEARKEY_UUID).build()); } catch (Exception _ckEx) { _drm = null; } }\r\n"
                         + "      DefaultHttpDataSource.Factory _dsf = new DefaultHttpDataSource.Factory();\r\n"
                         + "      String _sua = (String) _fst.get(\"ua\");\r\n"
                         + "      if (_sua != null) _dsf.setUserAgent(_sua);\r\n"
@@ -2619,9 +2620,9 @@ public class BlocksHandler {
                         + "      if (_sh != null) _props.putAll(_sh);\r\n"
                         + "      if (!_props.isEmpty()) _dsf.setDefaultRequestProperties(_props);\r\n"
                         + "      MediaSource.Factory _msf;\r\n"
-                        + "      if (_url.contains(\".m3u8\")) _msf = new HlsMediaSource.Factory(_dsf);\r\n"
-                        + "      else if (_url.contains(\".mpd\")) _msf = new DashMediaSource.Factory(_dsf);\r\n"
-                        + "      else _msf = new ProgressiveMediaSource.Factory(_dsf);\r\n"
+                        + "      if (_url.contains(\".m3u8\")) { HlsMediaSource.Factory _hf = new HlsMediaSource.Factory(_dsf); if (_drm != null) _hf.setDrmSessionManagerProvider(unused -> _drm); _msf = _hf; }\r\n"
+                        + "      else if (_url.contains(\".mpd\")) { DashMediaSource.Factory _df = new DashMediaSource.Factory(_dsf); if (_drm != null) _df.setDrmSessionManagerProvider(unused -> _drm); _msf = _df; }\r\n"
+                        + "      else { ProgressiveMediaSource.Factory _pf = new ProgressiveMediaSource.Factory(_dsf); if (_drm != null) _pf.setDrmSessionManagerProvider(unused -> _drm); _msf = _pf; }\r\n"
                         + "      _fpl.setMediaSource(_msf.createMediaSource(_mib.build()));\r\n"
                         + "      _fpl.prepare(); _fpl.play();\r\n"
                         + "    }\r\n"
@@ -2725,7 +2726,7 @@ public class BlocksHandler {
         hashMap.put("type", "b");
         hashMap.put(
                 "code",
-                "getSharedPreferences(\"iptv_prefs\", MODE_PRIVATE).getBoolean(\"iptv_fav_\" + %s, false)");
+                "getSharedPreferences(\"iptv_prefs\", MODE_PRIVATE).getBoolean(\"iptv_fav_\" + %1$s, false)");
         hashMap.put("color", "#9C27B0");
         hashMap.put("palette", "-1");
         hashMap.put("spec", "%m.mediaplayerview is channel %s favorite");

@@ -408,7 +408,7 @@ public class Ix {
         // silently fails without it, and users have no reason to know a permission is
         // required for a view they dragged into the layout.
         if (c.hasPermission(jq.PERMISSION_INTERNET)
-                || c.x.isYoutubePlayerUsed
+                || c.x.isYoutubePlayerUsed || c.x.isMedia3PlayerUsed
                 || c.x.isWebViewUsed
                 || c.x.isMapViewUsed) {
             writePermission(a, Manifest.permission.INTERNET);

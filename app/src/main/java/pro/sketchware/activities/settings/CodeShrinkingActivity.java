@@ -106,6 +106,22 @@ public class CodeShrinkingActivity extends BaseAppCompatActivity
         ioExecutor.execute(() -> {
             pg = new ProguardHandler(scId);
             stringfog = new StringfogHandler(scId);
+        binding.stringfogKeyInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (binding.stringfogKeyInput.hasFocus()) {
+                    String key = s.toString();
+                    ioExecutor.execute(() -> stringfog.setKey(key));
+                }
+            }
+        });
+        ioExecutor.execute(() -> {
+            String key = stringfog.getKey();
+            runOnUiThread(() -> {
+                if (!binding.stringfogKeyInput.hasFocus()) binding.stringfogKeyInput.setText(key);
+            });
+        });
             ConfigSnapshot loaded = loadSnapshot();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
